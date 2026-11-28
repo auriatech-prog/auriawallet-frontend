@@ -12,6 +12,7 @@ import { SendMoneyPage } from "../pages/operations/SendMoneyPage";
 import { ConversionPage } from "../pages/operations/ConversionPage";
 import { TransactionHistoryPage } from "../pages/transaction-history/TransactionHistoryPage";
 import { TransactionConfirmationPage } from "../pages/transaction-confirmation/TransactionConfirmationPage";
+import { TransactionSuccessPage } from "../pages/transaction-success/TransactionSuccessPage";
 import { ProfilePage } from "../pages/profile/ProfilePage";
 
 export function AppRoutes() {
@@ -43,6 +44,10 @@ export function AppRoutes() {
             <Route
               path="/transactions/confirmation"
               element={<TransactionConfirmationPage />}
+            />
+            <Route
+              path="/transactions/success"
+              element={<TransactionSuccessPage />}
             />
             <Route path="/profile" element={<ProfilePage />} />
           </Route>

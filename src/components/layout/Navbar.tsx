@@ -9,10 +9,10 @@ const DESKTOP_SIDEBAR_ITEMS: {
   label: string;
   icon: SidebarIconName;
 }[] = [
-  { to: "/profile", label: "Mi Cuenta", icon: "account" },
   { to: "/wallet", label: "Inicio", icon: "home" },
-  { to: "/transactions", label: "Actividad", icon: "activity" },
   { to: "/operations", label: "Operaciones", icon: "operations" },
+  { to: "/transactions", label: "Actividad", icon: "activity" },
+  { to: "/profile", label: "Mi Cuenta", icon: "account" },
 ];
 
 const MOBILE_BOTTOM_ITEMS: {
@@ -21,8 +21,8 @@ const MOBILE_BOTTOM_ITEMS: {
   icon: SidebarIconName;
 }[] = [
   { to: "/wallet", label: "Inicio", icon: "home" },
-  { to: "/transactions", label: "Actividad", icon: "activity" },
   { to: "/operations", label: "Operaciones", icon: "operations" },
+  { to: "/transactions", label: "Actividad", icon: "activity" },
   { to: "/profile", label: "Mi Cuenta", icon: "account" },
 ];
 
@@ -31,11 +31,19 @@ function isNavItemActive(
   currentPathname: string,
   navLinkIsActive: boolean,
 ): boolean {
-  if (navLinkIsActive) return true;
-  if (itemTo === "/operations") {
-    return currentPathname.startsWith("/operations");
+  const isOperationFlowRoute =
+    currentPathname === "/transactions/confirmation" ||
+    currentPathname === "/transactions/success";
+
+  if (itemTo === "/transactions") {
+    return !isOperationFlowRoute && navLinkIsActive;
   }
-  return false;
+
+  if (itemTo === "/operations") {
+    return currentPathname.startsWith("/operations") || isOperationFlowRoute;
+  }
+
+  return navLinkIsActive;
 }
 
 function NavIcon({
