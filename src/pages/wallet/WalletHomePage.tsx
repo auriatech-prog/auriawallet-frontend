@@ -102,7 +102,14 @@ export function WalletHomePage() {
           id="wallet-heading"
           className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight"
         >
-          {firstName ? `Hola, ${firstName}!` : "Tu billetera"}
+          {firstName ? (
+            <>
+              <span className="lg:hidden">Hola, {firstName.toUpperCase()}</span>
+              <span className="hidden lg:inline">Hola, {firstName}!</span>
+            </>
+          ) : (
+            "Tu billetera"
+          )}
         </h1>
       </section>
 
@@ -118,7 +125,7 @@ export function WalletHomePage() {
 
       {/* Grilla principal: 1 columna en mobile, 12 columnas en desktop con flujo natural */}
       <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-        {/* Columna izquierda más ancha: Saldo disponible (+ acciones en desktop) + últimas transacciones */}
+        {/* Columna izquierda: Saldo disponible (+ acciones en desktop) + Mis saldos en mobile + últimas transacciones */}
         <div className="flex flex-col space-y-4 lg:col-span-8 lg:gap-5 lg:space-y-0">
           {/* Hero Card: Saldo disponible por moneda seleccionada */}
           <section
@@ -196,23 +203,107 @@ export function WalletHomePage() {
             </div>
           </section>
 
-          {/* Botones de acción rápida en mobile (< lg): Añadir / Enviar / Convertir */}
-          <div className="lg:hidden">
+          {/* Botones de acción rápida en mobile (< lg): verde lima clarito y texto con presencia */}
+          <div className="lg:hidden [&_a]:border [&_a]:border-auria-forest/25 [&_a]:bg-auria-lime-soft [&_a]:text-auria-forest [&_a]:hover:bg-auria-lime/55 [&_button]:border [&_button]:border-auria-forest/25 [&_button]:bg-auria-lime-soft [&_button]:text-auria-forest [&_button]:hover:bg-auria-lime/55 [&_span]:text-base [&_span]:font-extrabold [&_span]:tracking-tight [&_svg]:h-5 [&_svg]:w-5">
             <WalletQuickActions />
           </div>
 
-          {/* Últimas transacciones debajo de saldo disponible */}
+          {/* En mobile (< lg), Mis saldos aparece antes que Últimas transacciones */}
+          <section
+            aria-labelledby="balances-heading-mobile"
+            className="flex flex-col space-y-2.5 lg:hidden"
+          >
+            <h2
+              id="balances-heading-mobile"
+              className="text-lg font-bold text-auria-ink"
+            >
+              Mis saldos
+            </h2>
+
+            {isLoading ? (
+              <div
+                className="space-y-2"
+                role="status"
+                aria-busy="true"
+                aria-label="Cargando saldos"
+              >
+                {SUPPORTED_CURRENCIES.map((currency) => (
+                  <div
+                    key={currency}
+                    className="h-13 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
+                  />
+                ))}
+                <span className="sr-only">Cargando tus saldos…</span>
+              </div>
+            ) : error ? (
+              <Card className="border border-auria-border p-4 shadow-sm">
+                <div role="alert" aria-live="polite">
+                  <h3 className="text-sm font-semibold text-auria-ink">
+                    No pudimos cargar tus saldos
+                  </h3>
+                  <p className="mt-1 text-xs text-auria-muted">{error}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-3 min-h-10 w-full rounded-xl text-xs font-semibold"
+                  isLoading={isLoading}
+                  disabled={!isOnline}
+                  onClick={() => void refreshBalances()}
+                >
+                  Reintentar
+                </Button>
+              </Card>
+            ) : balances?.length === 0 ? (
+              <div role="status" aria-live="polite">
+                <Card className="border border-auria-border p-4 shadow-sm">
+                  <h3 className="text-sm font-semibold text-auria-ink">
+                    Todavía no hay saldos para mostrar
+                  </h3>
+                  <p className="mt-1 text-xs text-auria-muted">
+                    Actualizá la billetera para consultar los saldos
+                    disponibles.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="mt-3 min-h-10 w-full rounded-xl text-xs font-semibold"
+                    disabled={!isOnline}
+                    onClick={() => void refreshBalances()}
+                  >
+                    Actualizar saldos
+                  </Button>
+                </Card>
+              </div>
+            ) : (
+              <ul className="space-y-2" aria-label="Saldos disponibles">
+                {SUPPORTED_CURRENCIES.map((currency) => (
+                  <li key={currency} className="min-w-0">
+                    <BalanceCard
+                      currency={currency}
+                      amount={balanceByCurrency.get(currency) ?? null}
+                      isVisible={areBalancesVisible}
+                      isSelected={selectedCurrency === currency}
+                      onSelect={() => setSelectedCurrency(currency)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Últimas transacciones debajo de Mis saldos en mobile y debajo del hero en desktop */}
           <div className="lg:mt-2">
             <TransactionHistorySection />
           </div>
         </div>
 
-        {/* Columna derecha más angosta: Elección de monedas arriba + cotizaciones debajo */}
+        {/* Columna derecha en desktop: Elección de monedas arriba + cotizaciones debajo */}
         <div className="flex flex-col space-y-4 lg:col-span-4 lg:gap-5 lg:space-y-0">
-          {/* Elección de monedas (Mis saldos) */}
+          {/* Elección de monedas (Mis saldos) en desktop (lg:) */}
           <section
             aria-labelledby="balances-heading"
-            className="flex flex-col space-y-2.5"
+            className="hidden flex-col space-y-2.5 lg:flex"
           >
             <h2
               id="balances-heading"

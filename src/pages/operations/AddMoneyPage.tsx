@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
   SUPPORTED_CURRENCIES,
   formatCurrencyAmount,
 } from "@/config/currencies";
+import { useAuth } from "@/hooks/useAuth";
 import type { CurrencyCode } from "@/types/wallet";
 
 const CURRENCY_LIST: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
@@ -13,12 +14,12 @@ const DEPOSIT_METHODS = [
   {
     value: "Transferencia bancaria",
     label: "Transferencia bancaria",
-    hint: "Ingresá fondos desde tu cuenta bancaria o CBU/CVU habilitado.",
+    hint: "Transferí desde tu home banking o billetera virtual usando los datos de tu cuenta Auria.",
   },
   {
     value: "Depósito",
     label: "Depósito",
-    hint: "Registrá el ingreso correspondiente a un depósito en la moneda elegida.",
+    hint: "Presentá el código de depósito en efectivo en cualquier punto habilitado.",
   },
 ] as const;
 
@@ -28,11 +29,114 @@ const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   EUR: [50, 100, 250, 500],
 };
 
+const TARGET_ACCOUNT_META: Record<
+  CurrencyCode,
+  { label: string; sampleBalance: number }
+> = {
+  ARS: { label: "Cuenta Pesos", sampleBalance: 1420000 },
+  USD: { label: "Cuenta Dólares", sampleBalance: 350 },
+  EUR: { label: "Cuenta Euros", sampleBalance: 120 },
+};
+
+const SIMULATED_CVU = "0000003100084920194821";
+const SIMULATED_DEPOSIT_CODE = "AUR-8492-5104";
+
+function buildUserAlias(name?: string): string {
+  const normalized = (name ?? "usuario")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(".");
+
+  return `${normalized || "usuario"}.auria.wallet`;
+}
+
+function CurrencyFlag({
+  currency,
+  className = "h-4 w-4",
+}: {
+  currency: CurrencyCode;
+  className?: string;
+}) {
+  if (currency === "USD") {
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-auria-border/80 bg-white ${className}`}
+      >
+        <svg viewBox="0 0 28 28" className="h-full w-full">
+          <rect width="28" height="28" fill="#ffffff" />
+          <rect y="0" width="28" height="4" fill="#b22234" />
+          <rect y="8" width="28" height="4" fill="#b22234" />
+          <rect y="16" width="28" height="4" fill="#b22234" />
+          <rect y="24" width="28" height="4" fill="#b22234" />
+          <rect width="14" height="15" fill="#3c3b6e" />
+          <circle cx="4.5" cy="4.5" r="1" fill="#ffffff" />
+          <circle cx="9.5" cy="4.5" r="1" fill="#ffffff" />
+          <circle cx="7" cy="8" r="1" fill="#ffffff" />
+          <circle cx="4.5" cy="11.5" r="1" fill="#ffffff" />
+          <circle cx="9.5" cy="11.5" r="1" fill="#ffffff" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (currency === "EUR") {
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-auria-border/80 bg-[#003399] ${className}`}
+      >
+        <svg viewBox="0 0 28 28" className="h-full w-full">
+          <rect width="28" height="28" fill="#003399" />
+          <circle
+            cx="14"
+            cy="14"
+            r="7.5"
+            fill="none"
+            stroke="#ffcc00"
+            strokeWidth="1.2"
+            strokeDasharray="1.5 2.4"
+          />
+        </svg>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-auria-border/80 bg-[#74acdf] ${className}`}
+    >
+      <svg viewBox="0 0 28 28" className="h-full w-full">
+        <rect width="28" height="28" fill="#74acdf" />
+        <rect y="9.33" width="28" height="9.34" fill="#ffffff" />
+        <circle
+          cx="14"
+          cy="14"
+          r="2.6"
+          fill="#f6b40e"
+          stroke="#85340a"
+          strokeWidth="0.6"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function AddMoneyPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+
   const [currency, setCurrency] = useState<CurrencyCode>("ARS");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<string>(DEPOSIT_METHODS[0].value);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const numericAmount = Number(amount);
@@ -44,6 +148,22 @@ export function AddMoneyPage() {
     isValidAmount ? numericAmount : 0,
     currency,
   );
+
+  const holderName = user?.name?.trim() || "Usuario Auria";
+  const userAlias = useMemo(() => buildUserAlias(user?.name), [user?.name]);
+  const isBankTransfer = method === "Transferencia bancaria";
+
+  const handleCopy = async (fieldKey: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(fieldKey);
+      window.setTimeout(() => {
+        setCopiedField((current) => (current === fieldKey ? null : current));
+      }, 2000);
+    } catch {
+      // Ignora silenciosamente si el navegador bloquea el portapapeles
+    }
+  };
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
@@ -68,16 +188,34 @@ export function AddMoneyPage() {
         operationType: "add",
         title: "Añadir dinero",
         amount: numericAmount,
+        feeAmount: 0,
+        feeRate: 0,
         currency,
         method,
+        referenceCode: isBankTransfer ? userAlias : SIMULATED_DEPOSIT_CODE,
       },
     });
   };
 
   return (
-    <div className="mx-auto w-full max-w-110 space-y-4 pb-2 lg:max-w-5xl lg:space-y-6">
-      <header className="flex items-center justify-between gap-3 lg:pt-1">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight">
+    <div className="mx-auto w-full min-w-0 max-w-110 space-y-5 pb-4 lg:max-w-4xl lg:space-y-6 lg:pb-4">
+      {/* Header mobile (< lg): flecha izquierda + título centrado */}
+      <header className="relative flex items-center lg:hidden">
+        <Link
+          to="/operations"
+          aria-label="Volver a Operaciones"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl font-bold text-auria-ink no-underline transition hover:bg-auria-card"
+        >
+          ←
+        </Link>
+        <h1 className="font-display flex-1 pr-10 text-center text-[22px] font-bold tracking-tight text-auria-ink">
+          Añadir dinero
+        </h1>
+      </header>
+
+      {/* Header desktop (lg:) */}
+      <header className="hidden items-center justify-between gap-3 lg:flex lg:pt-1">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[30px] lg:leading-tight">
           Añadir dinero
         </h1>
         <Link
@@ -88,16 +226,244 @@ export function AddMoneyPage() {
         </Link>
       </header>
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0"
-      >
-        {/* Columna izquierda: Datos del ingreso */}
-        <Card className="space-y-4 rounded-3xl border border-auria-border bg-auria-card p-4 shadow-2xs lg:col-span-7 lg:space-y-5 lg:p-6">
-          <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-auria-muted">Moneda</p>
+      <form onSubmit={handleSubmit} noValidate className="min-w-0">
+        {/* --- VISTA MOBILE (< lg): 1. Cuenta destino -> 2. Medio de ingreso -> 3. Monto y sin cargo --- */}
+        <div className="min-w-0 space-y-5 lg:hidden">
+          {/* Paso 1: Elegir cuenta donde se acredita el dinero */}
+          <section aria-label="Cuenta destino" className="space-y-2">
+            <span className="block text-base font-bold text-auria-ink">
+              A tu cuenta
+            </span>
+
             <div className="grid grid-cols-3 gap-2">
+              {CURRENCY_LIST.map((code) => {
+                const selected = currency === code;
+                const meta = TARGET_ACCOUNT_META[code];
+
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => handleCurrencyChange(code)}
+                    aria-pressed={selected}
+                    className={`flex min-h-22 min-w-0 cursor-pointer flex-col justify-between rounded-2xl border px-2.5 py-3 text-left transition active:scale-[0.98] ${
+                      selected
+                        ? "border-auria-forest bg-auria-lime-soft text-auria-forest shadow-2xs"
+                        : "border-auria-border bg-auria-card text-auria-ink hover:border-auria-forest/40 hover:bg-auria-lime-soft/35"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1.5">
+                      <span className="text-sm font-extrabold tracking-wide">
+                        {code}
+                      </span>
+                      <CurrencyFlag currency={code} className="h-5 w-5" />
+                    </div>
+
+                    <p className="mt-2.5 text-xs font-extrabold leading-tight tracking-tight whitespace-nowrap tabular-nums sm:text-[13px]">
+                      {formatCurrencyAmount(meta.sampleBalance, code)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Paso 2: Medio de ingreso y datos copiables */}
+          <section
+            aria-label="Medio de ingreso"
+            className="min-w-0 space-y-2.5"
+          >
+            <span className="block text-base font-bold text-auria-ink">
+              Medio de ingreso
+            </span>
+
+            <div className="grid grid-cols-2 gap-2">
+              {DEPOSIT_METHODS.map((item) => {
+                const selected = method === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setMethod(item.value)}
+                    aria-pressed={selected}
+                    className={`min-h-12 cursor-pointer rounded-2xl border px-3 py-2 text-xs font-bold transition active:scale-[0.98] ${
+                      selected
+                        ? "border-auria-forest bg-auria-lime-soft text-auria-forest"
+                        : "border-auria-border bg-auria-card text-auria-ink hover:bg-auria-cream"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isBankTransfer ? (
+              <div className="min-w-0 space-y-2 rounded-2xl border border-auria-border bg-auria-card/85 px-4 py-3 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-auria-muted">Alias</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-mono text-xs font-semibold text-auria-ink">
+                      {userAlias}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy("alias", userAlias)}
+                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                    >
+                      {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-auria-muted">CVU</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-mono text-xs font-semibold text-auria-ink tabular-nums">
+                      {SIMULATED_CVU}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy("cvu", SIMULATED_CVU)}
+                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                    >
+                      {copiedField === "cvu" ? "¡Copiado!" : "Copiar"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="min-w-0 space-y-2 rounded-2xl border border-auria-border bg-auria-card/85 px-4 py-3 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-auria-muted">Redes</span>
+                  <span className="font-semibold text-auria-ink">
+                    Pago Fácil / Rapipago
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-auria-muted">Código</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-auria-ink">
+                      {SIMULATED_DEPOSIT_CODE}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopy("deposit", SIMULATED_DEPOSIT_CODE)
+                      }
+                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                    >
+                      {copiedField === "deposit" ? "¡Copiado!" : "Copiar"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Paso 3: Monto a añadir + sugerencias en una línea + sin comisión */}
+          <section
+            aria-label="Monto y comisión"
+            className="min-w-0 space-y-2.5"
+          >
+            <label
+              htmlFor="mobile-add-amount"
+              className="block text-base font-bold text-auria-ink"
+            >
+              Monto a añadir
+            </label>
+
+            <div className="flex w-full min-w-0 items-center gap-2">
+              <input
+                id="mobile-add-amount"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                placeholder="0,00"
+                value={amount}
+                onChange={(event) => {
+                  setAmount(event.target.value);
+                  if (error) setError(null);
+                }}
+                className="min-h-14 w-0 min-w-0 flex-1 rounded-2xl border border-auria-border bg-auria-card px-4 py-3 text-2xl font-extrabold text-auria-ink tabular-nums placeholder:text-xl placeholder:font-bold placeholder:text-auria-muted focus:border-auria-forest focus:outline-none"
+              />
+              <span className="flex min-h-14 shrink-0 items-center rounded-2xl border border-auria-forest/30 bg-auria-lime-soft px-3.5 text-base font-extrabold text-auria-forest tabular-nums">
+                {currency}
+              </span>
+            </div>
+
+            <div
+              aria-label="Montos sugeridos"
+              className="grid grid-cols-4 gap-1.5"
+            >
+              {quickAmounts.map((preset) => {
+                const isPresetSelected =
+                  isValidAmount && numericAmount === preset;
+                const compactLabel = new Intl.NumberFormat("es-AR", {
+                  style: "currency",
+                  currency,
+                  maximumFractionDigits: 0,
+                }).format(preset);
+
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleQuickAmountSelect(preset)}
+                    className={`min-w-0 cursor-pointer truncate rounded-full border px-1.5 py-1 text-center text-[10px] font-semibold tabular-nums transition active:scale-[0.98] ${
+                      isPresetSelected
+                        ? "border-auria-forest bg-auria-lime-soft text-auria-forest"
+                        : "border-auria-border bg-auria-card text-auria-muted hover:border-auria-forest/40 hover:text-auria-ink"
+                    }`}
+                  >
+                    +{compactLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5 rounded-2xl border border-auria-border bg-auria-card/75 px-4 py-3 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-auria-muted">Comisión</span>
+                <span className="font-semibold text-auria-forest">
+                  Sin cargo
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-auria-border/70 pt-2">
+                <span className="font-bold text-auria-ink">
+                  Total a acreditar
+                </span>
+                <span className="text-base font-extrabold text-auria-forest">
+                  {formattedTotal}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {error && (
+            <p role="alert" className="text-sm font-semibold text-red-600">
+              {error}
+            </p>
+          )}
+
+          <div className="pt-6">
+            <Button
+              type="submit"
+              className="min-h-14 w-full rounded-full text-[17px] font-semibold"
+            >
+              Continuar
+            </Button>
+          </div>
+        </div>
+
+        {/* --- VISTA DESKTOP (lg:) CON FLUJO PROGRESIVO --- */}
+        <Card className="hidden space-y-6 rounded-3xl border border-auria-border bg-auria-card p-8 shadow-2xs lg:block">
+          {/* Elegir moneda */}
+          <div className="space-y-2.5">
+            <p className="text-base font-bold text-auria-ink">Moneda</p>
+            <div className="grid grid-cols-3 gap-3">
               {CURRENCY_LIST.map((code) => {
                 const selected = currency === code;
                 return (
@@ -106,7 +472,7 @@ export function AddMoneyPage() {
                     type="button"
                     onClick={() => handleCurrencyChange(code)}
                     aria-pressed={selected}
-                    className={`min-h-10 cursor-pointer rounded-xl border py-2 text-xs font-bold tabular-nums transition lg:min-h-11 lg:text-sm ${
+                    className={`min-h-13 cursor-pointer rounded-2xl border py-2.5 text-base font-bold tabular-nums transition ${
                       selected
                         ? "border-auria-forest bg-auria-forest text-white"
                         : "border-auria-border bg-white text-auria-ink hover:bg-auria-cream"
@@ -119,25 +485,174 @@ export function AddMoneyPage() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Input
-              label="Monto a añadir"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              placeholder="0.00"
-              value={amount}
-              onChange={(event) => {
-                setAmount(event.target.value);
-                if (error) setError(null);
-              }}
-              error={error ?? undefined}
-            />
+          {/* Elegir medio de ingreso y desplegar su información */}
+          <div className="space-y-4 border-t border-auria-border/70 pt-5">
+            <div className="space-y-2">
+              <label
+                htmlFor="add-money-method"
+                className="block text-base font-bold text-auria-ink"
+              >
+                Medio de ingreso
+              </label>
+              <select
+                id="add-money-method"
+                value={method}
+                onChange={(event) => setMethod(event.target.value)}
+                className="min-h-12 w-full rounded-2xl border border-auria-border bg-white px-4 text-base font-medium text-auria-ink focus-visible:outline-2 focus-visible:outline-auria-forest"
+              >
+                {DEPOSIT_METHODS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-auria-muted">
+                {selectedMethodMeta.hint}
+              </p>
+            </div>
+
+            {isBankTransfer ? (
+              <section
+                aria-label="Datos para transferencia bancaria"
+                className="space-y-3 rounded-2xl border border-auria-border bg-auria-page/65 p-5 text-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-auria-ink">
+                    Datos de tu cuenta Auria
+                  </p>
+                  <span className="rounded-full bg-auria-lime-soft px-3 py-1 text-xs font-semibold text-auria-forest">
+                    Acreditación inmediata
+                  </span>
+                </div>
+
+                <dl className="space-y-3 border-t border-auria-border/70 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Titular</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      {holderName}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Entidad</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      Auria Digital S.A.
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Alias</dt>
+                    <dd className="flex items-center gap-2.5">
+                      <span className="font-mono font-semibold text-auria-ink">
+                        {userAlias}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy("alias", userAlias)}
+                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
+                      >
+                        {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
+                      </button>
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">CVU</dt>
+                    <dd className="flex items-center gap-2.5">
+                      <span className="font-mono font-semibold text-auria-ink tabular-nums">
+                        {SIMULATED_CVU}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy("cvu", SIMULATED_CVU)}
+                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
+                      >
+                        {copiedField === "cvu" ? "¡Copiado!" : "Copiar"}
+                      </button>
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Cuenta destino</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      Caja en {currency}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            ) : (
+              <section
+                aria-label="Datos para depósito en efectivo"
+                className="space-y-3 rounded-2xl border border-auria-border bg-auria-page/65 p-5 text-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-auria-ink">
+                    Comprobante de depósito
+                  </p>
+                  <span className="rounded-full bg-auria-cream px-3 py-1 text-xs font-semibold text-auria-muted">
+                    Válido por 24 h
+                  </span>
+                </div>
+
+                <dl className="space-y-3 border-t border-auria-border/70 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Redes habilitadas</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      Pago Fácil / Rapipago
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Código de depósito</dt>
+                    <dd className="flex items-center gap-2.5">
+                      <span className="font-mono font-bold text-auria-ink">
+                        {SIMULATED_DEPOSIT_CODE}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy("deposit", SIMULATED_DEPOSIT_CODE)
+                        }
+                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
+                      >
+                        {copiedField === "deposit" ? "¡Copiado!" : "Copiar"}
+                      </button>
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-auria-muted">Importe a entregar</dt>
+                    <dd className="font-bold text-auria-ink tabular-nums">
+                      {formattedTotal}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+          </div>
+
+          {/* Ingresar monto y sugerencias */}
+          <div className="space-y-2.5 border-t border-auria-border/70 pt-5">
+            <div className="[&_label]:text-base [&_label]:font-bold [&_label]:text-auria-ink">
+              <Input
+                label="Monto a añadir"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                placeholder="0.00"
+                value={amount}
+                onChange={(event) => {
+                  setAmount(event.target.value);
+                  if (error) setError(null);
+                }}
+                error={error ?? undefined}
+              />
+            </div>
 
             <div
               aria-label="Montos sugeridos"
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex flex-wrap items-center gap-2"
             >
               {quickAmounts.map((preset) => {
                 const isPresetSelected =
@@ -147,7 +662,7 @@ export function AddMoneyPage() {
                     key={preset}
                     type="button"
                     onClick={() => handleQuickAmountSelect(preset)}
-                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums transition ${
+                    className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
                       isPresetSelected
                         ? "border-auria-forest bg-auria-lime-soft text-auria-forest"
                         : "border-auria-border bg-auria-page/60 text-auria-muted hover:border-auria-forest/40 hover:text-auria-ink"
@@ -160,84 +675,18 @@ export function AddMoneyPage() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="add-money-method"
-              className="block text-xs font-semibold text-auria-muted"
-            >
-              Medio de ingreso
-            </label>
-            <select
-              id="add-money-method"
-              value={method}
-              onChange={(event) => setMethod(event.target.value)}
-              className="min-h-11 w-full rounded-xl border border-auria-border bg-white px-3 text-sm font-medium text-auria-ink focus-visible:outline-2 focus-visible:outline-auria-forest"
-            >
-              {DEPOSIT_METHODS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-auria-muted">
-              {selectedMethodMeta.hint}
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-auria-cream/70 p-3 text-xs lg:hidden">
-            <div className="flex items-center justify-between">
-              <span className="text-auria-muted">Total a acreditar</span>
-              <span className="text-sm font-bold text-auria-forest tabular-nums">
-                {formattedTotal}
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-auria-cream/70 px-5 py-4">
+            <span className="text-sm font-semibold text-auria-muted">
+              Total a acreditar
+            </span>
+            <span className="text-2xl font-bold text-auria-forest tabular-nums">
+              {formattedTotal}
+            </span>
           </div>
 
           <Button
             type="submit"
-            className="min-h-12 w-full rounded-xl text-sm font-semibold lg:hidden"
-          >
-            Continuar
-          </Button>
-        </Card>
-
-        {/* Columna derecha en desktop: Resumen y confirmación */}
-        <Card className="hidden rounded-3xl border border-auria-border bg-auria-card p-6 shadow-2xs lg:col-span-5 lg:block lg:space-y-5">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-auria-ink">
-              Resumen del ingreso
-            </h2>
-            <p className="text-xs text-auria-muted">
-              Revisá los datos antes de ir a la confirmación.
-            </p>
-          </div>
-
-          <dl className="space-y-3 border-y border-auria-border py-4 text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-auria-muted">Moneda</dt>
-              <dd className="font-bold text-auria-ink tabular-nums">
-                {currency}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-auria-muted">Medio de ingreso</dt>
-              <dd className="text-right font-semibold text-auria-ink">
-                {selectedMethodMeta.label}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <dt className="font-semibold text-auria-ink">
-                Total a acreditar
-              </dt>
-              <dd className="text-lg font-bold text-auria-forest tabular-nums">
-                {formattedTotal}
-              </dd>
-            </div>
-          </dl>
-
-          <Button
-            type="submit"
-            className="min-h-12 w-full rounded-xl text-sm font-semibold"
+            className="min-h-14 w-full rounded-full text-base font-semibold"
           >
             Continuar
           </Button>
