@@ -1,366 +1,818 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { Button, Input } from "@/components/ui";
+import {
+  setNotificationsEnabled,
+  useNotificationsStore,
+} from "@/hooks/useNotifications";
 import { useAuth } from "@/hooks/useAuth";
+import { ApiError, apiClient } from "@/services/apiClient";
+import type { CurrencyCode } from "@/types/wallet";
 
-const AUTH_STORAGE_KEY = "auria_wallet_auth";
+type ProfileSectionId = "personal" | "security" | "preferences" | "faq";
 
-type ProfileSectionKey =
-  | "personal"
-  | "security"
-  | "limits"
-  | "notifications"
-  | "help"
-  | null;
+type OperationLimits = Record<CurrencyCode, number>;
 
-interface ProfileCardItem {
-  key: Exclude<ProfileSectionKey, null>;
-  title: string;
-  description: string;
-  anchorId?: string;
-  renderIcon: () => ReactNode;
+interface ChangePasswordForm {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase() || "AW";
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+interface ChangePasswordErrors {
+  currentPassword?: string;
+  newPassword?: string;
+  confirmPassword?: string;
+  general?: string;
 }
 
-function UserCardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <circle cx="9" cy="11.5" r="2" />
-      <path
-        d="M6.5 16a3 3 0 0 1 5 0M14.5 10h3.5M14.5 14h3.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
+const LIMITS_STORAGE_KEY = "auria_wallet_operation_limits";
 
-function ShieldLockIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      <rect x="6" y="11" width="12" height="9" rx="2" />
-      <path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" strokeLinecap="round" />
-    </svg>
-  );
-}
+const DEFAULT_OPERATION_LIMITS: OperationLimits = {
+  ARS: 2500000,
+  USD: 5000,
+  EUR: 4500,
+};
 
-function SlidersCardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M7 12h10M10 9.5v5M14 10.5v3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function BellCardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      <path
-        d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 0 1-6 0"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function HelpCardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path
-        d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M12 17h.01" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-const PROFILE_CARDS: ProfileCardItem[] = [
+const FAQ_ITEMS = [
   {
-    key: "personal",
-    title: "Datos personales",
-    description: "Nombre, correo y datos de tu cuenta.",
-    renderIcon: () => <UserCardIcon />,
+    id: "currencies",
+    question: "¿Qué monedas puedo operar en AuriaWallet?",
+    answer:
+      "Podés consultar saldos y operar en USD, EUR y ARS desde tu billetera.",
   },
   {
-    key: "security",
-    title: "Seguridad",
-    description: "Métodos de acceso y estado de sesión.",
-    renderIcon: () => <ShieldLockIcon />,
+    id: "conversions",
+    question: "¿Cómo funcionan las conversiones y cotizaciones?",
+    answer:
+      "Las cotizaciones se muestran en tiempo real en la pantalla de inicio y operaciones, con el cálculo de monto y comisión antes de confirmar.",
   },
   {
-    key: "limits",
-    title: "Límites de operación",
-    description: "Monedas habilitadas y nivel de cuenta.",
-    renderIcon: () => <SlidersCardIcon />,
+    id: "limits",
+    question: "¿Cómo funcionan los límites por operación?",
+    answer:
+      "Podés ajustar tus topes por divisa en Preferencias y límites para validar montos antes de enviar o convertir.",
   },
   {
-    key: "notifications",
-    title: "Notificaciones",
-    description: "Alertas de movimientos y cotizaciones.",
-    renderIcon: () => <BellCardIcon />,
-  },
-  {
-    key: "help",
-    title: "Centro de ayuda",
-    description: "Soporte y consultas sobre tu billetera.",
-    anchorId: "faq",
-    renderIcon: () => <HelpCardIcon />,
+    id: "receipts",
+    question: "¿Dónde veo mis movimientos y comprobantes?",
+    answer:
+      "Cada operación queda registrada en Actividad y muestra su pantalla de confirmación al completarse.",
   },
 ];
 
+function getInitials(name?: string): string {
+  if (!name) return "AW";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getStoredLimits(): OperationLimits {
+  try {
+    const raw = localStorage.getItem(LIMITS_STORAGE_KEY);
+    if (!raw) return DEFAULT_OPERATION_LIMITS;
+    const parsed = JSON.parse(raw) as Partial<OperationLimits>;
+    return {
+      ARS:
+        typeof parsed.ARS === "number" && parsed.ARS > 0
+          ? parsed.ARS
+          : DEFAULT_OPERATION_LIMITS.ARS,
+      USD:
+        typeof parsed.USD === "number" && parsed.USD > 0
+          ? parsed.USD
+          : DEFAULT_OPERATION_LIMITS.USD,
+      EUR:
+        typeof parsed.EUR === "number" && parsed.EUR > 0
+          ? parsed.EUR
+          : DEFAULT_OPERATION_LIMITS.EUR,
+    };
+  } catch {
+    return DEFAULT_OPERATION_LIMITS;
+  }
+}
+
+function formatLimitNumber(value: number, currency: CurrencyCode): string {
+  return new Intl.NumberFormat("es-AR", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function validateNewPassword(password: string): string | undefined {
+  if (!password) return "Ingresá una nueva contraseña.";
+  if (password.length < 8) return "Usá al menos 8 caracteres.";
+  if (!/[A-Z]/.test(password)) return "Incluí al menos una letra mayúscula.";
+  if (!/[0-9]/.test(password)) return "Incluí al menos un número.";
+  return undefined;
+}
+
+function getPasswordChangeError(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "No pudimos actualizar la contraseña. Intentá nuevamente.";
+  }
+  if (error.status === 0) {
+    return "Sin conexión con el servidor. Revisá tu red e intentá de nuevo.";
+  }
+  if (error.status === 400 || error.status === 401) {
+    return "La contraseña actual no es correcta o los datos no son válidos.";
+  }
+  return (
+    error.message || "No pudimos actualizar la contraseña. Intentá nuevamente."
+  );
+}
+
+function ChevronIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      className={`h-5 w-5 shrink-0 text-auria-muted transition-transform duration-200 ${
+        expanded ? "rotate-180 text-auria-forest" : ""
+      }`}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ProfilePage() {
   const { user, logout } = useAuth();
-  const { hash } = useLocation();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const { notificationsEnabled } = useNotificationsStore();
 
-  const [activeSection, setActiveSection] = useState<ProfileSectionKey>(null);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [openSections, setOpenSections] = useState<
+    Record<ProfileSectionId, boolean>
+  >(() => ({
+    personal: false,
+    security: false,
+    preferences: false,
+    faq: typeof window !== "undefined" && window.location.hash === "#faq",
+  }));
 
-  const resolvedSection: ProfileSectionKey =
-    activeSection === null && hash === "#faq" ? "help" : activeSection;
+  // Estado de límites de operación
+  const [savedLimits, setSavedLimits] = useState<OperationLimits>(() =>
+    getStoredLimits(),
+  );
+  const [isEditingLimits, setIsEditingLimits] = useState(false);
+  const [draftLimits, setDraftLimits] = useState<Record<CurrencyCode, string>>(
+    () => {
+      const initial = getStoredLimits();
+      return {
+        ARS: String(initial.ARS),
+        USD: String(initial.USD),
+        EUR: String(initial.EUR),
+      };
+    },
+  );
+  const [limitsError, setLimitsError] = useState<string | null>(null);
+  const [limitsSavedMessage, setLimitsSavedMessage] = useState<string | null>(
+    null,
+  );
 
-  const displayName = user?.name?.trim() || "Usuario Auria";
-  const displayEmail = user?.email?.trim() || "cuenta@auriawallet.app";
-  const initials = getInitials(displayName);
+  // Estado de cambio de contraseña
+  const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState<ChangePasswordForm>({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [passwordErrors, setPasswordErrors] = useState<ChangePasswordErrors>(
+    {},
+  );
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (hash !== "#faq") return;
-    const faqElement = document.getElementById("faq");
-    faqElement?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [hash]);
+  const isFaqSectionOpen = openSections.faq || hash === "#faq";
 
-  const toggleSection = (section: Exclude<ProfileSectionKey, null>) => {
-    setActiveSection((current) => {
-      const effectiveCurrent =
-        current === null && hash === "#faq" ? "help" : current;
-      return effectiveCurrent === section ? null : section;
+  const initials = getInitials(user?.name);
+  const displayName = user?.name?.trim().toUpperCase() || "USUARIO AURIA";
+  const email = user?.email || "sin-correo@auriawallet.app";
+
+  function toggleSection(section: ProfileSectionId) {
+    setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }));
+  }
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
+  function handleToggleNotifications() {
+    setNotificationsEnabled(!notificationsEnabled);
+  }
+
+  function handleOpenEditLimits() {
+    setDraftLimits({
+      ARS: String(savedLimits.ARS),
+      USD: String(savedLimits.USD),
+      EUR: String(savedLimits.EUR),
     });
-  };
+    setLimitsError(null);
+    setLimitsSavedMessage(null);
+    setIsEditingLimits(true);
+  }
 
-  const handleLogout = async () => {
-    setIsLoggingOut(true);
+  function handleCancelEditLimits() {
+    setDraftLimits({
+      ARS: String(savedLimits.ARS),
+      USD: String(savedLimits.USD),
+      EUR: String(savedLimits.EUR),
+    });
+    setLimitsError(null);
+    setIsEditingLimits(false);
+  }
+
+  function handleSaveLimitsSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLimitsError(null);
+    setLimitsSavedMessage(null);
+
+    const parsedArs = Number(draftLimits.ARS.replace(",", "."));
+    const parsedUsd = Number(draftLimits.USD.replace(",", "."));
+    const parsedEur = Number(draftLimits.EUR.replace(",", "."));
+
+    if (
+      !Number.isFinite(parsedArs) ||
+      parsedArs <= 0 ||
+      !Number.isFinite(parsedUsd) ||
+      parsedUsd <= 0 ||
+      !Number.isFinite(parsedEur) ||
+      parsedEur <= 0
+    ) {
+      setLimitsError("Ingresá un límite mayor a 0 para ARS, USD y EUR.");
+      return;
+    }
+
+    const nextLimits: OperationLimits = {
+      ARS: parsedArs,
+      USD: parsedUsd,
+      EUR: parsedEur,
+    };
+
+    setSavedLimits(nextLimits);
     try {
-      await Promise.resolve(logout());
-      window.localStorage.removeItem(AUTH_STORAGE_KEY);
-      navigate("/login", { replace: true });
+      localStorage.setItem(LIMITS_STORAGE_KEY, JSON.stringify(nextLimits));
+    } catch {
+      // Ignorar errores de almacenamiento en modo privado
+    }
+
+    setIsEditingLimits(false);
+    setLimitsSavedMessage("Límites de operación actualizados.");
+  }
+
+  function handleTogglePasswordForm() {
+    setIsPasswordFormOpen((prev) => !prev);
+    setPasswordErrors({});
+    setPasswordSuccess(null);
+  }
+
+  async function handleChangePasswordSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordSuccess(null);
+
+    const nextErrors: ChangePasswordErrors = {};
+    if (!passwordForm.currentPassword) {
+      nextErrors.currentPassword = "Ingresá tu contraseña actual.";
+    }
+
+    const newPwdError = validateNewPassword(passwordForm.newPassword);
+    if (newPwdError) {
+      nextErrors.newPassword = newPwdError;
+    } else if (passwordForm.currentPassword === passwordForm.newPassword) {
+      nextErrors.newPassword =
+        "La nueva contraseña debe ser distinta a la actual.";
+    }
+
+    if (!passwordForm.confirmPassword) {
+      nextErrors.confirmPassword = "Confirmá tu nueva contraseña.";
+    } else if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      nextErrors.confirmPassword = "Las contraseñas no coinciden.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPasswordErrors(nextErrors);
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    setPasswordErrors({});
+
+    try {
+      await apiClient.patch("/api/auth/change-password", {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      setPasswordSuccess("Contraseña actualizada correctamente.");
+    } catch (error) {
+      setPasswordErrors({ general: getPasswordChangeError(error) });
     } finally {
-      setIsLoggingOut(false);
+      setIsUpdatingPassword(false);
     }
-  };
-
-  const renderSectionDetail = (section: Exclude<ProfileSectionKey, null>) => {
-    if (section === "personal") {
-      return (
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Nombre completo</span>
-            <span className="font-semibold text-auria-ink">{displayName}</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Email</span>
-            <span className="font-semibold text-auria-ink">{displayEmail}</span>
-          </div>
-        </div>
-      );
-    }
-
-    if (section === "security") {
-      return (
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Método de acceso</span>
-            <span className="font-semibold text-auria-ink">
-              Credenciales / Google
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Estado de sesión</span>
-            <span className="font-semibold text-auria-forest">Protegida</span>
-          </div>
-        </div>
-      );
-    }
-
-    if (section === "limits") {
-      return (
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Monedas habilitadas</span>
-            <span className="font-semibold text-auria-ink">
-              ARS · USD · EUR
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-auria-muted">Nivel de cuenta</span>
-            <span className="font-semibold text-auria-forest">Verificada</span>
-          </div>
-        </div>
-      );
-    }
-
-    if (section === "notifications") {
-      return (
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="font-medium text-auria-ink">
-            Alertas de movimientos y cotizaciones
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={notificationsEnabled}
-            onClick={() => setNotificationsEnabled((prev) => !prev)}
-            className={`cursor-pointer rounded-full px-3 py-1 font-bold transition ${
-              notificationsEnabled
-                ? "bg-auria-forest text-auria-lime"
-                : "border border-auria-border bg-white text-auria-muted"
-            }`}
-          >
-            {notificationsEnabled ? "Activadas" : "Desactivadas"}
-          </button>
-        </div>
-      );
-    }
-
-    return (
-      <div className="space-y-1 text-xs text-auria-muted">
-        <p className="font-semibold text-auria-ink">Soporte AuriaWallet</p>
-        <p>
-          Si tenés dudas sobre tus operaciones en ARS, USD o EUR, escribinos a{" "}
-          <span className="font-medium text-auria-ink">
-            soporte@auriawallet.app
-          </span>
-          .
-        </p>
-      </div>
-    );
-  };
+  }
 
   return (
-    <div className="mx-auto w-full max-w-110 space-y-6 pb-2 lg:max-w-5xl">
-      {/* Título superior */}
-      <header className="lg:pt-1">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight">
+    <div className="mx-auto flex w-full max-w-110 flex-col space-y-6 pb-8 lg:max-w-4xl lg:space-y-8 lg:pb-10">
+      {/* Encabezado de pantalla */}
+      <header className="space-y-4 border-b border-auria-border pb-5 lg:pb-6">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[34px] lg:leading-tight">
           Mi cuenta
         </h1>
+
+        <div className="flex items-center gap-3.5 lg:gap-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-auria-border bg-auria-card text-sm font-bold text-auria-forest lg:h-14 lg:w-14 lg:text-base">
+            {initials}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold text-auria-ink lg:text-xl">
+              {displayName}
+            </p>
+            <p className="truncate text-sm text-auria-muted lg:text-base">
+              {email}
+            </p>
+          </div>
+        </div>
       </header>
 
-      {/* Cabecera de identidad */}
-      <section
-        aria-label="Datos del usuario"
-        className="flex items-center gap-4 border-b border-auria-border pb-6"
-      >
-        <span
-          aria-hidden="true"
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-auria-border bg-auria-card text-lg font-bold tracking-wide text-auria-ink shadow-2xs"
-        >
-          {initials}
-        </span>
-
-        <div className="min-w-0">
-          <p className="truncate text-lg font-bold tracking-wide text-auria-ink uppercase">
-            {displayName}
-          </p>
-          <p className="truncate text-sm text-auria-muted">{displayEmail}</p>
-        </div>
-      </section>
-
-      {/* Grilla de tarjetas de configuración */}
-      <section
-        aria-label="Opciones de perfil"
-        className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        {PROFILE_CARDS.map((card) => {
-          const isOpen = resolvedSection === card.key;
-
-          return (
-            <div
-              key={card.key}
-              id={card.anchorId}
-              className={`rounded-2xl border bg-auria-card p-5 shadow-2xs transition ${
-                isOpen
-                  ? "border-auria-forest/45 ring-1 ring-auria-forest/15"
-                  : "border-auria-border/80 hover:border-auria-forest/30"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => toggleSection(card.key)}
-                aria-expanded={isOpen}
-                className="flex w-full cursor-pointer flex-col items-start text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-auria-forest"
-              >
-                <span className="text-auria-ink">{card.renderIcon()}</span>
-                <span className="mt-4 text-base font-bold text-auria-ink">
-                  {card.title}
-                </span>
-                <span className="mt-1 text-xs leading-relaxed text-auria-muted">
-                  {card.description}
-                </span>
-              </button>
-
-              {isOpen && (
-                <div className="mt-4 border-t border-auria-border/70 pt-3.5">
-                  {renderSectionDetail(card.key)}
-                </div>
-              )}
+      {/* Secciones desplegables sin recuadro tipo tarjeta */}
+      <div className="divide-y divide-auria-border border-y border-auria-border">
+        {/* 1. Datos personales */}
+        <section aria-labelledby="personal-data-heading" className="py-1">
+          <button
+            type="button"
+            id="personal-data-heading"
+            onClick={() => toggleSection("personal")}
+            aria-expanded={openSections.personal}
+            className="flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:py-4"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-auria-ink lg:text-lg">
+                Datos personales
+              </h2>
+              <p className="text-xs text-auria-muted lg:text-sm">
+                Nombre y correo asociado a tu billetera.
+              </p>
             </div>
-          );
-        })}
-      </section>
+            <ChevronIcon expanded={openSections.personal} />
+          </button>
 
-      {/* Cerrar sesión en mobile (< lg) */}
-      <div className="pt-1 lg:hidden">
+          {openSections.personal && (
+            <div className="divide-y divide-auria-border/70 border-t border-auria-border/70 pb-3">
+              <div className="flex items-center justify-between gap-4 py-2.5 lg:py-3">
+                <span className="text-xs text-auria-muted lg:text-sm">
+                  Nombre
+                </span>
+                <span className="text-right text-sm font-semibold text-auria-ink lg:text-base">
+                  {user?.name?.trim() || "Usuario Auria"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5 lg:py-3">
+                <span className="text-xs text-auria-muted lg:text-sm">
+                  Correo electrónico
+                </span>
+                <span className="truncate text-right text-sm font-semibold text-auria-ink lg:text-base">
+                  {email}
+                </span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 2. Seguridad y sesión */}
+        <section aria-labelledby="security-heading" className="py-1">
+          <button
+            type="button"
+            id="security-heading"
+            onClick={() => toggleSection("security")}
+            aria-expanded={openSections.security}
+            className="flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:py-4"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-auria-ink lg:text-lg">
+                Seguridad y sesión
+              </h2>
+              <p className="text-xs text-auria-muted lg:text-sm">
+                Estado de sesión y cambio de contraseña.
+              </p>
+            </div>
+            <ChevronIcon expanded={openSections.security} />
+          </button>
+
+          {openSections.security && (
+            <div className="divide-y divide-auria-border/70 border-t border-auria-border/70 pb-3">
+              <div className="flex items-center justify-between gap-4 py-3 lg:py-3.5">
+                <div>
+                  <p className="text-sm font-semibold text-auria-ink lg:text-base">
+                    Sesión activa
+                  </p>
+                  <p className="text-xs text-auria-muted lg:text-sm">
+                    Autenticación verificada en AuriaWallet.
+                  </p>
+                </div>
+                <span className="rounded-full bg-auria-lime-soft px-2.5 py-1 text-xs font-bold text-auria-forest">
+                  Activa
+                </span>
+              </div>
+
+              <div className="py-3 lg:py-3.5">
+                <button
+                  type="button"
+                  onClick={handleTogglePasswordForm}
+                  aria-expanded={isPasswordFormOpen}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 text-left transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-auria-ink lg:text-base">
+                      Cambiar contraseña
+                    </p>
+                    <p className="text-xs text-auria-muted lg:text-sm">
+                      Actualizá tu clave de acceso.
+                    </p>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className="text-base font-bold text-auria-muted"
+                  >
+                    {isPasswordFormOpen ? "−" : "+"}
+                  </span>
+                </button>
+
+                {isPasswordFormOpen && (
+                  <form
+                    onSubmit={(event) => void handleChangePasswordSubmit(event)}
+                    noValidate
+                    className="mt-4 space-y-3.5 border-t border-auria-border/70 pt-4"
+                  >
+                    <Input
+                      label="Contraseña actual"
+                      type="password"
+                      id="current-password"
+                      autoComplete="current-password"
+                      placeholder="Ingresá tu contraseña actual"
+                      value={passwordForm.currentPassword}
+                      onChange={(e) => {
+                        setPasswordForm((prev) => ({
+                          ...prev,
+                          currentPassword: e.target.value,
+                        }));
+                        setPasswordErrors((prev) => ({
+                          ...prev,
+                          currentPassword: undefined,
+                          general: undefined,
+                        }));
+                      }}
+                      error={passwordErrors.currentPassword}
+                      disabled={isUpdatingPassword}
+                      required
+                    />
+
+                    <Input
+                      label="Nueva contraseña"
+                      type="password"
+                      id="new-password"
+                      autoComplete="new-password"
+                      placeholder="Creá una nueva contraseña"
+                      description="Al menos 8 caracteres, una mayúscula y un número."
+                      value={passwordForm.newPassword}
+                      onChange={(e) => {
+                        setPasswordForm((prev) => ({
+                          ...prev,
+                          newPassword: e.target.value,
+                        }));
+                        setPasswordErrors((prev) => ({
+                          ...prev,
+                          newPassword: undefined,
+                          general: undefined,
+                        }));
+                      }}
+                      error={passwordErrors.newPassword}
+                      disabled={isUpdatingPassword}
+                      required
+                    />
+
+                    <Input
+                      label="Confirmar nueva contraseña"
+                      type="password"
+                      id="confirm-new-password"
+                      autoComplete="new-password"
+                      placeholder="Repetí tu nueva contraseña"
+                      value={passwordForm.confirmPassword}
+                      onChange={(e) => {
+                        setPasswordForm((prev) => ({
+                          ...prev,
+                          confirmPassword: e.target.value,
+                        }));
+                        setPasswordErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: undefined,
+                          general: undefined,
+                        }));
+                      }}
+                      error={passwordErrors.confirmPassword}
+                      disabled={isUpdatingPassword}
+                      required
+                    />
+
+                    {passwordErrors.general && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+                      >
+                        {passwordErrors.general}
+                      </p>
+                    )}
+
+                    {passwordSuccess && (
+                      <p
+                        role="status"
+                        className="rounded-xl border border-auria-forest/25 bg-auria-lime-soft px-3.5 py-2.5 text-sm font-medium text-auria-forest"
+                      >
+                        {passwordSuccess}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="min-h-10 rounded-xl px-4 text-xs font-semibold lg:text-sm"
+                        onClick={handleTogglePasswordForm}
+                        disabled={isUpdatingPassword}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        type="submit"
+                        className="min-h-10 rounded-xl px-4 text-xs font-semibold lg:text-sm"
+                        isLoading={isUpdatingPassword}
+                      >
+                        {isUpdatingPassword
+                          ? "Guardando…"
+                          : "Guardar contraseña"}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 3. Preferencias y límites */}
+        <section aria-labelledby="preferences-heading" className="py-1">
+          <button
+            type="button"
+            id="preferences-heading"
+            onClick={() => toggleSection("preferences")}
+            aria-expanded={openSections.preferences}
+            className="flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:py-4"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-auria-ink lg:text-lg">
+                Preferencias y límites
+              </h2>
+              <p className="text-xs text-auria-muted lg:text-sm">
+                Notificaciones y topes por moneda para tus operaciones.
+              </p>
+            </div>
+            <ChevronIcon expanded={openSections.preferences} />
+          </button>
+
+          {openSections.preferences && (
+            <div className="divide-y divide-auria-border/70 border-t border-auria-border/70 pb-3">
+              {/* Toggle Notificaciones */}
+              <div className="flex items-center justify-between gap-4 py-3.5 lg:py-4">
+                <div>
+                  <p className="text-sm font-semibold text-auria-ink lg:text-base">
+                    Notificaciones
+                  </p>
+                  <p className="text-xs text-auria-muted lg:text-sm">
+                    {notificationsEnabled
+                      ? "Activadas: recibís alertas en la campanita."
+                      : "Desactivadas: las alertas en tiempo real están pausadas."}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notificationsEnabled}
+                  aria-label="Activar o desactivar notificaciones"
+                  onClick={handleToggleNotifications}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest ${
+                    notificationsEnabled ? "bg-auria-forest" : "bg-auria-border"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      notificationsEnabled ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Límites de operación editables */}
+              <div className="py-3.5 lg:py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-auria-ink lg:text-base">
+                      Límites de operación
+                    </p>
+                    <p className="text-xs text-auria-muted lg:text-sm">
+                      Ajustá el monto máximo por operación en ARS, USD y EUR.
+                    </p>
+                  </div>
+
+                  {!isEditingLimits && (
+                    <button
+                      type="button"
+                      onClick={handleOpenEditLimits}
+                      className="shrink-0 cursor-pointer text-xs font-bold text-auria-forest transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:text-sm"
+                    >
+                      Editar límites
+                    </button>
+                  )}
+                </div>
+
+                {!isEditingLimits ? (
+                  <div className="mt-3 divide-y divide-auria-border/50 border-t border-auria-border/50">
+                    {(["ARS", "USD", "EUR"] as CurrencyCode[]).map(
+                      (currency) => (
+                        <div
+                          key={currency}
+                          className="flex items-center justify-between gap-4 py-2 text-xs lg:text-sm"
+                        >
+                          <span className="font-semibold text-auria-muted">
+                            {currency}
+                          </span>
+                          <span className="font-bold text-auria-ink tabular-nums">
+                            {formatLimitNumber(savedLimits[currency], currency)}
+                          </span>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSaveLimitsSubmit}
+                    noValidate
+                    className="mt-4 space-y-3.5 border-t border-auria-border/70 pt-4"
+                  >
+                    {(["ARS", "USD", "EUR"] as CurrencyCode[]).map(
+                      (currency) => (
+                        <Input
+                          key={currency}
+                          label={`Límite máximo (${currency})`}
+                          type="number"
+                          step="any"
+                          min="0.01"
+                          id={`limit-${currency.toLowerCase()}`}
+                          value={draftLimits[currency]}
+                          onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setDraftLimits((prev) => ({
+                              ...prev,
+                              [currency]: nextValue,
+                            }));
+                            setLimitsError(null);
+                            setLimitsSavedMessage(null);
+                          }}
+                          required
+                        />
+                      ),
+                    )}
+
+                    {limitsError && (
+                      <p
+                        role="alert"
+                        className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 lg:text-sm"
+                      >
+                        {limitsError}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="min-h-10 rounded-xl px-4 text-xs font-semibold lg:text-sm"
+                        onClick={handleCancelEditLimits}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        type="submit"
+                        className="min-h-10 rounded-xl px-4 text-xs font-semibold lg:text-sm"
+                      >
+                        Guardar límites
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                {limitsSavedMessage && !isEditingLimits && (
+                  <p
+                    role="status"
+                    className="mt-3 rounded-xl border border-auria-forest/25 bg-auria-lime-soft px-3.5 py-2 text-xs font-medium text-auria-forest lg:text-sm"
+                  >
+                    {limitsSavedMessage}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 4. Preguntas frecuentes (#faq) */}
+        <section id="faq" aria-labelledby="faq-heading" className="py-1">
+          <button
+            type="button"
+            id="faq-heading"
+            onClick={() => toggleSection("faq")}
+            aria-expanded={isFaqSectionOpen}
+            className="flex w-full cursor-pointer items-center justify-between gap-4 py-3.5 text-left transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:py-4"
+          >
+            <div>
+              <h2 className="text-sm font-bold text-auria-ink lg:text-lg">
+                Preguntas frecuentes
+              </h2>
+              <p className="text-xs text-auria-muted lg:text-sm">
+                Respuestas rápidas sobre saldos, cotizaciones y movimientos.
+              </p>
+            </div>
+            <ChevronIcon expanded={isFaqSectionOpen} />
+          </button>
+
+          {isFaqSectionOpen && (
+            <div className="divide-y divide-auria-border/70 border-t border-auria-border/70 pb-3">
+              {FAQ_ITEMS.map((item) => {
+                const isOpen = openFaqId === item.id;
+                return (
+                  <div key={item.id} className="py-3 lg:py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                      aria-expanded={isOpen}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+                    >
+                      <span className="text-xs font-semibold text-auria-ink lg:text-base">
+                        {item.question}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-sm font-bold text-auria-muted"
+                      >
+                        {isOpen ? "−" : "+"}
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <p className="mt-2 text-xs leading-relaxed text-auria-muted lg:text-sm">
+                        {item.answer}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Cerrar sesión solo abajo de todo */}
+      <div className="pt-2">
         <button
           type="button"
-          disabled={isLoggingOut}
-          onClick={() => void handleLogout()}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-center rounded-2xl border border-auria-border bg-auria-card px-4 text-sm font-bold text-auria-forest shadow-2xs transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={handleLogout}
+          className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 lg:justify-start lg:text-base"
         >
-          {isLoggingOut ? "Cerrando sesión..." : "Cerrar sesión"}
+          <svg
+            className="h-5 w-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <path
+              d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>Cerrar sesión</span>
         </button>
       </div>
     </div>

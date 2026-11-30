@@ -92,30 +92,24 @@ export function WalletHomePage() {
     (balances ?? []).map((balance) => [balance.currency, balance.amount]),
   );
   const firstName = user?.name.trim().split(/\s+/)[0] || "";
+  const formattedFirstName = firstName.toUpperCase();
   const featuredAmount = balanceByCurrency.get(selectedCurrency) ?? null;
 
   return (
-    <div className="mx-auto flex w-full max-w-110 flex-col space-y-4 lg:max-w-none lg:space-y-5">
+    <div className="mx-auto flex w-full max-w-110 flex-col space-y-4 lg:max-w-none lg:space-y-6">
       {/* Saludo principal */}
       <section aria-labelledby="wallet-heading" className="lg:pt-1">
         <h1
           id="wallet-heading"
-          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight"
+          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[34px] lg:leading-tight"
         >
-          {firstName ? (
-            <>
-              <span className="lg:hidden">Hola, {firstName.toUpperCase()}</span>
-              <span className="hidden lg:inline">Hola, {firstName}!</span>
-            </>
-          ) : (
-            "Tu billetera"
-          )}
+          {formattedFirstName ? `Hola, ${formattedFirstName}` : "Tu billetera"}
         </h1>
       </section>
 
       {!isOnline && (
         <div
-          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950 lg:text-base"
           role="status"
           aria-live="polite"
         >
@@ -124,13 +118,13 @@ export function WalletHomePage() {
       )}
 
       {/* Grilla principal: 1 columna en mobile, 12 columnas en desktop con flujo natural */}
-      <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-7 lg:space-y-0">
         {/* Columna izquierda: Saldo disponible (+ acciones en desktop) + Mis saldos en mobile + últimas transacciones */}
-        <div className="flex flex-col space-y-4 lg:col-span-8 lg:gap-5 lg:space-y-0">
+        <div className="flex flex-col space-y-4 lg:col-span-8 lg:gap-6 lg:space-y-0">
           {/* Hero Card: Saldo disponible por moneda seleccionada */}
           <section
             aria-label="Resumen de saldo"
-            className="relative overflow-hidden rounded-3xl bg-auria-forest p-5 text-white shadow-md lg:rounded-2xl lg:px-6 lg:py-6"
+            className="relative overflow-hidden rounded-3xl bg-auria-forest p-5 text-white shadow-md lg:rounded-3xl lg:px-7 lg:py-7"
           >
             {/* Ondas decorativas lima en esquina inferior derecha */}
             <div
@@ -143,7 +137,7 @@ export function WalletHomePage() {
             />
 
             <div className="relative z-10 flex items-center justify-between">
-              <span className="text-sm font-medium text-white/90">
+              <span className="text-sm font-medium text-white/90 lg:text-base">
                 Saldo disponible · {selectedCurrency}
               </span>
               <button
@@ -153,11 +147,11 @@ export function WalletHomePage() {
                 aria-label={
                   areBalancesVisible ? "Ocultar saldos" : "Mostrar saldos"
                 }
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-lime"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-lime lg:h-9 lg:w-9"
               >
                 {areBalancesVisible ? (
                   <svg
-                    className="h-5 w-5"
+                    className="h-5 w-5 lg:h-6 lg:w-6"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -168,7 +162,7 @@ export function WalletHomePage() {
                   </svg>
                 ) : (
                   <svg
-                    className="h-5 w-5"
+                    className="h-5 w-5 lg:h-6 lg:w-6"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -183,11 +177,11 @@ export function WalletHomePage() {
               </button>
             </div>
 
-            <div className="relative z-10 mt-1.5 flex items-baseline lg:mt-2.5">
+            <div className="relative z-10 mt-1.5 flex items-baseline lg:mt-3">
               {isLoading ? (
-                <div className="h-9 w-44 animate-pulse rounded-lg bg-white/15" />
+                <div className="h-9 w-44 animate-pulse rounded-lg bg-white/15 lg:h-12 lg:w-64" />
               ) : (
-                <p className="text-3xl font-bold tracking-tight text-white tabular-nums lg:text-4xl">
+                <p className="text-3xl font-bold tracking-tight text-white tabular-nums lg:text-[44px] lg:leading-none">
                   {featuredAmount === null
                     ? "—"
                     : areBalancesVisible
@@ -198,7 +192,7 @@ export function WalletHomePage() {
             </div>
 
             {/* Acciones rápidas integradas en desktop (lg:) */}
-            <div className="relative z-10 mt-4 hidden lg:mt-5 lg:block">
+            <div className="relative z-10 mt-4 hidden lg:mt-6 lg:block lg:[&_a]:text-base lg:[&_button]:text-base lg:[&_span]:text-base">
               <WalletQuickActions embeddedInHero />
             </div>
           </section>
@@ -293,21 +287,21 @@ export function WalletHomePage() {
           </section>
 
           {/* Últimas transacciones debajo de Mis saldos en mobile y debajo del hero en desktop */}
-          <div className="lg:mt-2">
+          <div className="lg:mt-2 lg:[&_h2]:text-2xl lg:[&_h3]:text-lg lg:[&_p]:text-base lg:[&_a]:text-base lg:[&_button]:text-base">
             <TransactionHistorySection />
           </div>
         </div>
 
         {/* Columna derecha en desktop: Elección de monedas arriba + cotizaciones debajo */}
-        <div className="flex flex-col space-y-4 lg:col-span-4 lg:gap-5 lg:space-y-0">
+        <div className="flex flex-col space-y-4 lg:col-span-4 lg:gap-6 lg:space-y-0">
           {/* Elección de monedas (Mis saldos) en desktop (lg:) */}
           <section
             aria-labelledby="balances-heading"
-            className="hidden flex-col space-y-2.5 lg:flex"
+            className="hidden flex-col space-y-3 lg:flex"
           >
             <h2
               id="balances-heading"
-              className="text-lg font-bold text-auria-ink"
+              className="text-2xl font-bold text-auria-ink"
             >
               Mis saldos
             </h2>
@@ -322,23 +316,23 @@ export function WalletHomePage() {
                 {SUPPORTED_CURRENCIES.map((currency) => (
                   <div
                     key={currency}
-                    className="h-13 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
+                    className="h-16 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
                   />
                 ))}
                 <span className="sr-only">Cargando tus saldos…</span>
               </div>
             ) : error ? (
-              <Card className="border border-auria-border p-4 shadow-sm">
+              <Card className="border border-auria-border p-5 shadow-sm">
                 <div role="alert" aria-live="polite">
-                  <h3 className="text-sm font-semibold text-auria-ink">
+                  <h3 className="text-base font-semibold text-auria-ink">
                     No pudimos cargar tus saldos
                   </h3>
-                  <p className="mt-1 text-xs text-auria-muted">{error}</p>
+                  <p className="mt-1 text-sm text-auria-muted">{error}</p>
                 </div>
                 <Button
                   type="button"
                   variant="secondary"
-                  className="mt-3 min-h-10 w-full rounded-xl text-xs font-semibold"
+                  className="mt-3 min-h-10 w-full rounded-xl text-sm font-semibold"
                   isLoading={isLoading}
                   disabled={!isOnline}
                   onClick={() => void refreshBalances()}
@@ -348,18 +342,18 @@ export function WalletHomePage() {
               </Card>
             ) : balances?.length === 0 ? (
               <div role="status" aria-live="polite">
-                <Card className="border border-auria-border p-4 shadow-sm">
-                  <h3 className="text-sm font-semibold text-auria-ink">
+                <Card className="border border-auria-border p-5 shadow-sm">
+                  <h3 className="text-base font-semibold text-auria-ink">
                     Todavía no hay saldos para mostrar
                   </h3>
-                  <p className="mt-1 text-xs text-auria-muted">
+                  <p className="mt-1 text-sm text-auria-muted">
                     Actualizá la billetera para consultar los saldos
                     disponibles.
                   </p>
                   <Button
                     type="button"
                     variant="secondary"
-                    className="mt-3 min-h-10 w-full rounded-xl text-xs font-semibold"
+                    className="mt-3 min-h-10 w-full rounded-xl text-sm font-semibold"
                     disabled={!isOnline}
                     onClick={() => void refreshBalances()}
                   >
@@ -369,7 +363,7 @@ export function WalletHomePage() {
               </div>
             ) : (
               <ul
-                className="space-y-2 lg:grid lg:grid-cols-3 lg:gap-2 lg:space-y-0"
+                className="space-y-2 lg:grid lg:grid-cols-3 lg:gap-3 lg:space-y-0 lg:[&_p]:text-sm lg:[&_span]:text-sm"
                 aria-label="Saldos disponibles"
               >
                 {SUPPORTED_CURRENCIES.map((currency) => (
@@ -388,7 +382,7 @@ export function WalletHomePage() {
           </section>
 
           {/* Cotizaciones por debajo de la elección de monedas */}
-          <div className="lg:mt-2">
+          <div className="lg:mt-2 lg:[&_h2]:text-2xl lg:[&_p]:text-base lg:[&_span]:text-sm lg:[&_input]:text-base lg:[&_select]:text-base">
             <ExchangeRatesSection />
           </div>
         </div>
@@ -397,12 +391,12 @@ export function WalletHomePage() {
       {/* Pie al final del recorrido */}
       <footer className="mt-6 space-y-5 border-t border-auria-border pt-6 pb-3 lg:mt-8">
         <div className="space-y-1.5">
-          <p className="text-sm font-bold text-auria-ink">
+          <p className="text-sm font-bold text-auria-ink lg:text-base">
             Usá AuriaWallet desde tu celular.
           </p>
           <button
             type="button"
-            className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-blue-600 transition hover:text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-blue-600 transition hover:text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 lg:text-base"
           >
             <span>Descargar la app</span>
             <span aria-hidden="true">→</span>
@@ -411,7 +405,7 @@ export function WalletHomePage() {
 
         <nav
           aria-label="Enlaces legales y de cuenta"
-          className="mt-4 flex flex-nowrap items-center justify-between gap-x-2.5 text-[11px] text-auria-muted lg:flex-wrap lg:justify-start lg:gap-x-5 lg:gap-y-5 lg:text-[13px]"
+          className="mt-4 flex flex-nowrap items-center justify-between gap-x-2.5 text-[11px] text-auria-muted lg:flex-wrap lg:justify-start lg:gap-x-6 lg:gap-y-5 lg:text-sm"
         >
           <button
             type="button"

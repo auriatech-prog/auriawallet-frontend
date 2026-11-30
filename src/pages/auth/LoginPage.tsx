@@ -53,7 +53,7 @@ function EyeIcon({ visible }: { visible: boolean }) {
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-4 w-4"
+        className="h-4 w-4 lg:h-5 lg:w-5"
         aria-hidden="true"
       >
         <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-7.94" />
@@ -73,7 +73,7 @@ function EyeIcon({ visible }: { visible: boolean }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-4 w-4"
+      className="h-4 w-4 lg:h-5 lg:w-5"
       aria-hidden="true"
     >
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
@@ -84,7 +84,11 @@ function EyeIcon({ visible }: { visible: boolean }) {
 
 function GoogleIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="h-4 w-4 shrink-0 lg:h-5 lg:w-5"
+      aria-hidden="true"
+    >
       <path
         fill="#4285F4"
         d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.5-1.14 2.76-2.4 3.61v3h3.88c2.27-2.09 3.54-5.17 3.54-8.85Z"
@@ -215,188 +219,188 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-auria-page sm:px-4 sm:py-6">
-      <div className="mx-auto flex min-h-dvh w-full max-w-110 flex-col bg-auria-cream sm:min-h-[calc(100dvh-3rem)] sm:rounded-3xl sm:border sm:border-auria-border sm:shadow-sm">
-        <header className="flex items-center justify-between border-b border-auria-border/70 px-5 py-4">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 text-auria-ink no-underline"
-            aria-label="AuriaWallet, inicio de sesión"
-          >
-            <span className="inline-flex items-center gap-1" aria-hidden="true">
-              <i className="block h-5 w-2 -skew-x-18 rounded-xs bg-auria-lime" />
-              <i className="block h-5 w-2 -skew-x-18 rounded-xs bg-auria-lime" />
-            </span>
-            <span className="text-lg font-bold tracking-tight">
-              AuriaWallet
-            </span>
-          </Link>
+    <div className="flex min-h-dvh flex-col bg-auria-cream">
+      <header className="flex w-full items-center justify-between border-b border-auria-border px-5 py-4 lg:px-12 lg:py-6">
+        <Link
+          to="/login"
+          replace
+          className="inline-flex items-center gap-3 text-auria-ink no-underline"
+          aria-label="AuriaWallet, inicio de sesión"
+        >
+          <span className="inline-flex items-center gap-2" aria-hidden="true">
+            <i className="block h-7 w-2.5 -skew-x-18 rounded-xs bg-auria-lime lg:h-9 lg:w-3.5" />
+            <i className="block h-7 w-2.5 -skew-x-18 rounded-xs bg-auria-lime lg:h-9 lg:w-3.5" />
+          </span>
+          <span className="font-display text-[26px] leading-none tracking-tight lg:text-[34px]">
+            <span className="font-bold">Auria</span>
+            <strong className="font-normal">Wallet</strong>
+          </span>
+        </Link>
 
-          <Link
-            to="/register"
-            replace
-            className="text-sm font-medium text-auria-muted hover:text-auria-forest"
-          >
-            Crear cuenta
-          </Link>
-        </header>
+        <Link
+          to="/register"
+          replace
+          className="text-sm font-semibold text-auria-muted transition hover:text-auria-forest lg:text-base"
+        >
+          Crear cuenta
+        </Link>
+      </header>
 
-        <main className="flex flex-1 flex-col justify-between px-5 pt-6 pb-7">
-          <div className="space-y-6">
-            <section className="space-y-1 text-center">
-              <h1 className="text-2xl font-bold tracking-tight text-auria-forest">
-                Ingresá a tu cuenta
-              </h1>
-              <p className="text-sm text-auria-muted">
-                Tu dinero, sin fronteras.
-              </p>
-            </section>
+      <main className="mx-auto flex w-full max-w-110 flex-1 flex-col justify-between px-5 pt-6 pb-7 lg:max-w-xl lg:justify-center lg:px-6 lg:pt-8 lg:pb-12">
+        <div className="space-y-6 lg:space-y-8">
+          <section className="space-y-2 text-center">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-auria-forest lg:text-4xl lg:leading-tight">
+              Ingresá a tu cuenta
+            </h1>
+            <p className="text-sm text-auria-muted lg:text-lg">
+              Tu dinero, sin fronteras.
+            </p>
+          </section>
 
-            {locationState?.notice && (
-              <p
-                className="wrap-break-word rounded-2xl border border-auria-border bg-auria-card px-4 py-3 text-sm text-auria-ink"
-                role="status"
-              >
-                {locationState.notice}
-              </p>
-            )}
-
-            {!isOnline && (
-              <p
-                className="wrap-break-word rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-                role="status"
-                aria-live="polite"
-              >
-                Sin conexión a internet. Reconectate para iniciar sesión.
-              </p>
-            )}
-
-            <form
-              onSubmit={handleSubmit}
-              noValidate
-              className="space-y-4"
-              aria-busy={isBusy}
+          {locationState?.notice && (
+            <p
+              className="wrap-break-word rounded-2xl border border-auria-border bg-auria-card px-4 py-3 text-sm text-auria-ink lg:text-base"
+              role="status"
             >
-              <Input
-                label="Email"
-                type="email"
-                id="login-email"
-                autoComplete="email"
-                inputMode="email"
-                placeholder="tucorreo@ejemplo.com"
-                value={form.email}
-                onChange={handleChange("email")}
-                error={errors.email}
-                disabled={isBusy}
-                required
-              />
+              {locationState.notice}
+            </p>
+          )}
 
-              <Input
-                label="Contraseña"
-                type={showPassword ? "text" : "password"}
-                id="login-password"
-                autoComplete="current-password"
-                placeholder="Ingresá tu contraseña"
-                value={form.password}
-                onChange={handleChange("password")}
-                error={errors.password}
-                disabled={isBusy}
-                required
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    disabled={isBusy}
-                    aria-label={
-                      showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
-                    }
-                    aria-pressed={showPassword}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-auria-muted transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-auria-forest disabled:pointer-events-none disabled:opacity-50"
-                  >
-                    <EyeIcon visible={showPassword} />
-                  </button>
-                }
-              />
+          {!isOnline && (
+            <p
+              className="wrap-break-word rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 lg:text-base"
+              role="status"
+              aria-live="polite"
+            >
+              Sin conexión a internet. Reconectate para iniciar sesión.
+            </p>
+          )}
 
-              {errors.general && (
-                <p
-                  className="wrap-break-word rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
-                  role="alert"
-                  aria-live="polite"
-                >
-                  {errors.general}
-                </p>
-              )}
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="space-y-4 lg:space-y-5 lg:[&_label]:text-base lg:[&_input]:h-13 lg:[&_input]:text-base"
+            aria-busy={isBusy}
+          >
+            <Input
+              label="Tu dirección de correo electrónico"
+              type="email"
+              id="login-email"
+              autoComplete="email"
+              inputMode="email"
+              placeholder="tucorreo@ejemplo.com"
+              value={form.email}
+              onChange={handleChange("email")}
+              error={errors.email}
+              disabled={isBusy}
+              required
+            />
 
-              <div className="space-y-2.5 pt-2">
-                <Button
-                  type="submit"
-                  className="min-h-12 w-full rounded-xl text-sm font-semibold"
-                  isLoading={isLoading}
-                  disabled={!isOnline || isGoogleLoading}
-                >
-                  {isLoading ? "Ingresando…" : "Iniciar sesión"}
-                </Button>
-
-                {canRetry && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="min-h-11 w-full rounded-xl text-sm font-semibold"
-                    onClick={() => void submitLogin()}
-                    disabled={!isOnline || isBusy}
-                  >
-                    Reintentar inicio de sesión
-                  </Button>
-                )}
-
-                <div className="relative py-1">
-                  <div
-                    className="absolute inset-0 flex items-center"
-                    aria-hidden="true"
-                  >
-                    <div className="w-full border-t border-auria-border" />
-                  </div>
-                  <div className="relative flex justify-center text-xs">
-                    <span className="bg-auria-cream px-2.5 text-auria-muted">
-                      o continuá con
-                    </span>
-                  </div>
-                </div>
-
+            <Input
+              label="Tu contraseña"
+              type={showPassword ? "text" : "password"}
+              id="login-password"
+              autoComplete="current-password"
+              placeholder="Ingresá tu contraseña"
+              value={form.password}
+              onChange={handleChange("password")}
+              error={errors.password}
+              disabled={isBusy}
+              required
+              rightElement={
                 <button
                   type="button"
-                  onClick={() => void handleGoogleLogin()}
-                  disabled={!isOnline || isBusy}
-                  className="flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-auria-border bg-auria-card px-4 text-sm font-semibold text-auria-ink shadow-2xs transition hover:bg-auria-page focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest disabled:cursor-not-allowed disabled:opacity-50"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={isBusy}
+                  aria-label={
+                    showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                  }
+                  aria-pressed={showPassword}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-auria-muted transition hover:text-auria-forest focus-visible:outline-2 focus-visible:outline-auria-forest disabled:pointer-events-none disabled:opacity-50 lg:h-9 lg:w-9"
                 >
-                  <GoogleIcon />
-                  <span>
-                    {isGoogleLoading
-                      ? "Redirigiendo a Google…"
-                      : "Iniciar sesión con Google"}
-                  </span>
+                  <EyeIcon visible={showPassword} />
                 </button>
-              </div>
-            </form>
+              }
+            />
 
-            <p className="text-center text-sm text-auria-muted">
-              ¿Todavía no tenés cuenta?{" "}
-              <Link
-                to="/register"
-                replace
-                className="font-semibold text-auria-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-auria-forest"
+            {errors.general && (
+              <p
+                className="wrap-break-word rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 lg:text-base"
+                role="alert"
+                aria-live="polite"
               >
-                Crear cuenta
-              </Link>
-            </p>
-          </div>
+                {errors.general}
+              </p>
+            )}
 
-          <footer className="mt-8 border-t border-auria-border/70 pt-4 text-center text-xs text-auria-muted">
-            Tu billetera para USD, EUR y ARS.
-          </footer>
-        </main>
-      </div>
+            <div className="space-y-3 pt-2 lg:space-y-3.5 lg:pt-3">
+              <Button
+                type="submit"
+                className="min-h-12 w-full rounded-xl text-sm font-semibold lg:min-h-14 lg:text-base"
+                isLoading={isLoading}
+                disabled={!isOnline || isGoogleLoading}
+              >
+                {isLoading ? "Ingresando…" : "Iniciar sesión"}
+              </Button>
+
+              {canRetry && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11 w-full rounded-xl text-sm font-semibold lg:min-h-13 lg:text-base"
+                  onClick={() => void submitLogin()}
+                  disabled={!isOnline || isBusy}
+                >
+                  Reintentar inicio de sesión
+                </Button>
+              )}
+
+              <div className="relative py-1">
+                <div
+                  className="absolute inset-0 flex items-center"
+                  aria-hidden="true"
+                >
+                  <div className="w-full border-t border-auria-border" />
+                </div>
+                <div className="relative flex justify-center text-xs lg:text-sm">
+                  <span className="bg-auria-cream px-3 text-auria-muted">
+                    o continuá con
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleGoogleLogin()}
+                disabled={!isOnline || isBusy}
+                className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-auria-border bg-auria-card px-4 text-sm font-semibold text-auria-ink shadow-2xs transition hover:bg-auria-page focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-14 lg:text-base"
+              >
+                <GoogleIcon />
+                <span>
+                  {isGoogleLoading
+                    ? "Redirigiendo a Google…"
+                    : "Iniciar sesión con Google"}
+                </span>
+              </button>
+            </div>
+          </form>
+
+          <p className="text-center text-sm text-auria-muted lg:text-base">
+            ¿Todavía no tenés cuenta?{" "}
+            <Link
+              to="/register"
+              replace
+              className="font-semibold text-auria-forest underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-auria-forest"
+            >
+              Crear cuenta
+            </Link>
+          </p>
+        </div>
+
+        <footer className="mt-8 border-t border-auria-border/70 pt-4 text-center text-xs text-auria-muted lg:mt-12 lg:pt-5 lg:text-sm">
+          Tu billetera para USD, EUR y ARS.
+        </footer>
+      </main>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { NotificationsPopover } from "@/components/ui/NotificationsPopover";
 import { useAuth } from "@/hooks/useAuth";
 
 type SidebarIconName = "home" | "activity" | "operations" | "account";
@@ -48,7 +49,7 @@ function isNavItemActive(
 
 function NavIcon({
   icon,
-  className = "h-4 w-4 shrink-0",
+  className = "h-4 w-4 lg:h-5 lg:w-5 shrink-0",
 }: {
   icon: SidebarIconName;
   className?: string;
@@ -136,43 +137,6 @@ function getInitials(name?: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function NotificationBell({
-  hasUnreadNotifications,
-  className = "",
-}: {
-  hasUnreadNotifications: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label="Notificaciones"
-      className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-auria-ink transition hover:bg-auria-page focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest ${className}`}
-    >
-      <svg
-        className="h-5 w-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        aria-hidden="true"
-      >
-        <path
-          d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 0 1-6 0"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      {hasUnreadNotifications && (
-        <span
-          aria-hidden="true"
-          className="absolute top-2 right-2 h-2 w-2 rounded-full bg-auria-forest"
-        />
-      )}
-    </button>
-  );
-}
-
 function AssistantButton({ className = "" }: { className?: string }) {
   return (
     <button
@@ -195,7 +159,6 @@ function AssistantButton({ className = "" }: { className?: string }) {
 
 export function DesktopTopBar() {
   const { user } = useAuth();
-  const [hasUnreadNotifications] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -227,7 +190,7 @@ export function DesktopTopBar() {
         ref={profileMenuRef}
         className="relative flex items-center rounded-full border border-auria-border bg-auria-card p-1 shadow-xs"
       >
-        <NotificationBell hasUnreadNotifications={hasUnreadNotifications} />
+        <NotificationsPopover panelAlignClassName="right-0" />
 
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-auria-border" />
 
@@ -336,7 +299,6 @@ export function Navbar() {
   const { logout } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [hasUnreadNotifications] = useState(false);
 
   function handleLogout() {
     logout();
@@ -362,9 +324,9 @@ export function Navbar() {
           </span>
         </Link>
 
-        <NotificationBell
-          hasUnreadNotifications={hasUnreadNotifications}
-          className="h-10 w-10 translate-y-0.5"
+        <NotificationsPopover
+          buttonClassName="h-10 w-10 translate-y-0.5"
+          panelAlignClassName="right-0"
         />
       </header>
 
@@ -411,7 +373,7 @@ export function Navbar() {
       {/* Sidebar izquierdo desktop (lg:) */}
       <aside
         aria-label="Barra lateral de navegación"
-        className="hidden shrink-0 flex-col justify-between border-r border-auria-border bg-auria-card px-4 py-5 lg:flex lg:w-60"
+        className="hidden shrink-0 flex-col justify-between border-r border-auria-border bg-auria-card px-4 py-5 lg:flex lg:w-68"
       >
         <div className="space-y-6">
           <Link
@@ -423,7 +385,7 @@ export function Navbar() {
               <i className="block h-7 w-2.5 -skew-x-18 rounded-xs bg-auria-lime" />
               <i className="block h-7 w-2.5 -skew-x-18 rounded-xs bg-auria-lime" />
             </span>
-            <span className="font-display text-[24px] leading-none tracking-tight">
+            <span className="font-display lg:text-[28px] leading-none tracking-tight">
               <strong className="font-bold">Auria</strong>
               <span className="font-normal">Wallet</span>
             </span>
@@ -454,10 +416,10 @@ export function Navbar() {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium text-auria-muted transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3.5 py-2.5 lg:py-3 text-sm lg:text-base font-medium text-auria-muted transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
           >
             <svg
-              className="h-5 w-5 shrink-0"
+              className="h-5 w-5 lg:h-6 lg:w-6"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
