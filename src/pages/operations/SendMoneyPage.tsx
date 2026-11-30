@@ -1,13 +1,21 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
   SUPPORTED_CURRENCIES,
   formatCurrencyAmount,
 } from "@/config/currencies";
+import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 const CURRENCY_LIST: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
+const LIMITS_STORAGE_KEY = "auria_wallet_operation_limits";
+
+const DEFAULT_OPERATION_LIMITS: Record<CurrencyCode, number> = {
+  ARS: 2500000,
+  USD: 5000,
+  EUR: 4500,
+};
 
 const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   ARS: [5000, 15000, 30000, 50000],
@@ -15,22 +23,27 @@ const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   EUR: [25, 50, 100, 250],
 };
 
-const SOURCE_ACCOUNT_META: Record<
-  CurrencyCode,
-  { label: string; sampleBalance: number }
-> = {
-  ARS: { label: "Cuenta Pesos", sampleBalance: 1420000 },
-  USD: { label: "Cuenta Dólares", sampleBalance: 350 },
-  EUR: { label: "Cuenta Euros", sampleBalance: 120 },
-};
-
-const SEND_COMMISSION_RATE = 0.01; // 1% en envíos (en añadir dinero es 0 / sin cargo)
+const SEND_COMMISSION_RATE = 0.01;
 
 interface RecipientPreview {
   fullName: string;
   alias: string;
   cbu: string;
   institution: string;
+}
+
+function getStoredLimit(currency: CurrencyCode): number {
+  try {
+    const raw = localStorage.getItem(LIMITS_STORAGE_KEY);
+    if (!raw) return DEFAULT_OPERATION_LIMITS[currency];
+    const parsed = JSON.parse(raw) as Partial<Record<CurrencyCode, number>>;
+    const val = parsed[currency];
+    return typeof val === "number" && Number.isFinite(val) && val > 0
+      ? val
+      : DEFAULT_OPERATION_LIMITS[currency];
+  } catch {
+    return DEFAULT_OPERATION_LIMITS[currency];
+  }
 }
 
 function getSendCommission(amount: number): number {
@@ -211,9 +224,46 @@ export function SendMoneyPage() {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [balances, setBalances] = useState<Record<CurrencyCode, number>>({
+    ARS: 0,
+    USD: 0,
+    EUR: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    walletService
+      .getBalances()
+      .then((res) => {
+        if (!active) return;
+        const nextBalances: Record<CurrencyCode, number> = {
+          ARS: 0,
+          USD: 0,
+          EUR: 0,
+        };
+        for (const item of res.balances ?? []) {
+          const parsed = Number(item.amount);
+          if (
+            Number.isFinite(parsed) &&
+            CURRENCY_LIST.includes(item.currency)
+          ) {
+            nextBalances[item.currency] = parsed;
+          }
+        }
+        setBalances(nextBalances);
+      })
+      .catch(() => {
+        // Mantiene 0 si no hay conexión o el endpoint falla
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const numericAmount = Number(amount);
   const isValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
+  const maxOperationLimit = getStoredLimit(currency);
   const quickAmounts = QUICK_AMOUNTS_BY_CURRENCY[currency];
   const commissionAmount = getSendCommission(isValidAmount ? numericAmount : 0);
   const totalDebitAmount =
@@ -255,6 +305,21 @@ export function SendMoneyPage() {
       return;
     }
 
+    if (numericAmount > maxOperationLimit) {
+      setError(
+        `El monto supera tu límite por operación en ${currency} (${formatCurrencyAmount(maxOperationLimit, currency)}).`,
+      );
+      return;
+    }
+
+    const availableBalance = balances[currency] ?? 0;
+    if (totalDebitAmount > availableBalance) {
+      setError(
+        `Saldo insuficiente en ${currency}. Disponible: ${formatCurrencyAmount(availableBalance, currency)}.`,
+      );
+      return;
+    }
+
     setError(null);
     navigate("/transactions/confirmation", {
       state: {
@@ -276,7 +341,6 @@ export function SendMoneyPage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-110 space-y-5 pb-4 lg:max-w-4xl lg:space-y-6 lg:pb-4">
-      {/* Header mobile (< lg): flecha izquierda + título centrado */}
       <header className="relative flex items-center lg:hidden">
         <Link
           to="/operations"
@@ -290,7 +354,6 @@ export function SendMoneyPage() {
         </h1>
       </header>
 
-      {/* Header desktop (lg:) */}
       <header className="hidden items-center justify-between gap-3 lg:flex lg:pt-1">
         <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[30px] lg:leading-tight">
           Enviar dinero
@@ -304,9 +367,7 @@ export function SendMoneyPage() {
       </header>
 
       <form onSubmit={handleSubmit} noValidate className="min-w-0">
-        {/* --- VISTA MOBILE (< lg): 1. Cuenta de origen -> 2. Destinatario -> 3. Monto y comisión --- */}
         <div className="min-w-0 space-y-5 lg:hidden">
-          {/* Paso 1: Botones de cuenta en verde lima clarito con saldo adentro */}
           <section aria-label="Cuenta de origen" className="space-y-2">
             <span className="block text-base font-bold text-auria-ink">
               Desde tu cuenta
@@ -315,7 +376,6 @@ export function SendMoneyPage() {
             <div className="grid grid-cols-3 gap-2">
               {CURRENCY_LIST.map((code) => {
                 const selected = currency === code;
-                const meta = SOURCE_ACCOUNT_META[code];
 
                 return (
                   <button
@@ -337,7 +397,7 @@ export function SendMoneyPage() {
                     </div>
 
                     <p className="mt-2.5 text-xs font-extrabold leading-tight tracking-tight whitespace-nowrap tabular-nums sm:text-[13px]">
-                      {formatCurrencyAmount(meta.sampleBalance, code)}
+                      {formatCurrencyAmount(balances[code] ?? 0, code)}
                     </p>
                   </button>
                 );
@@ -345,7 +405,6 @@ export function SendMoneyPage() {
             </div>
           </section>
 
-          {/* Paso 2: Destinatario (alias, CBU/CVU, email o teléfono) */}
           <section aria-label="Destinatario" className="min-w-0 space-y-2.5">
             <label
               htmlFor="mobile-send-recipient"
@@ -384,7 +443,6 @@ export function SendMoneyPage() {
             )}
           </section>
 
-          {/* Paso 3: Monto a enviar + sugerencias + comisión activa */}
           <section
             aria-label="Monto y comisión"
             className="min-w-0 space-y-2.5"
@@ -480,7 +538,6 @@ export function SendMoneyPage() {
           </div>
         </div>
 
-        {/* --- VISTA DESKTOP (lg:) AMPLIA Y EN SINTONÍA --- */}
         <Card className="hidden space-y-6 rounded-3xl border border-auria-border bg-auria-card p-8 shadow-2xs lg:block">
           <div className="space-y-2.5">
             <p className="text-base font-bold text-auria-ink">Moneda</p>
@@ -561,28 +618,37 @@ export function SendMoneyPage() {
               />
             </div>
 
-            <div
-              aria-label="Montos sugeridos"
-              className="flex flex-wrap items-center gap-2"
-            >
-              {quickAmounts.map((preset) => {
-                const isPresetSelected =
-                  isValidAmount && numericAmount === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleQuickAmountSelect(preset)}
-                    className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
-                      isPresetSelected
-                        ? "border-auria-forest bg-auria-lime-soft text-auria-forest"
-                        : "border-auria-border bg-auria-page/60 text-auria-muted hover:border-auria-forest/40 hover:text-auria-ink"
-                    }`}
-                  >
-                    {formatCurrencyAmount(preset, currency)}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                aria-label="Montos sugeridos"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {quickAmounts.map((preset) => {
+                  const isPresetSelected =
+                    isValidAmount && numericAmount === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleQuickAmountSelect(preset)}
+                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
+                        isPresetSelected
+                          ? "border-auria-forest bg-auria-lime-soft text-auria-forest"
+                          : "border-auria-border bg-auria-page/60 text-auria-muted hover:border-auria-forest/40 hover:text-auria-ink"
+                      }`}
+                    >
+                      {formatCurrencyAmount(preset, currency)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="text-sm text-auria-muted tabular-nums">
+                Disponible:{" "}
+                <strong className="font-semibold text-auria-ink">
+                  {formatCurrencyAmount(balances[currency] ?? 0, currency)}
+                </strong>
+              </span>
             </div>
           </div>
 

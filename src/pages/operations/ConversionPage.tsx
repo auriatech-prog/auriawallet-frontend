@@ -12,6 +12,7 @@ import {
   SUPPORTED_CURRENCIES,
   formatCurrencyAmount,
 } from "@/config/currencies";
+import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 const CURRENCY_LIST: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
@@ -36,17 +37,7 @@ const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
 
 const CONVERSION_FEE_RATE = 0.01; // 1% de comisión sobre el monto convertido
 
-const FALLBACK_WALLET_BALANCES: Record<CurrencyCode, number> = {
-  ARS: 450000,
-  USD: 1250,
-  EUR: 840,
-};
-
-function useWalletBalances(): Record<CurrencyCode, number> {
-  return FALLBACK_WALLET_BALANCES;
-}
-
-function getRate(from: CurrencyCode, to: CurrencyCode): number {
+function getFallbackRate(from: CurrencyCode, to: CurrencyCode): number {
   if (from === to) return 1;
   const fromInUsd = 1 / USD_REFERENCE_RATES[from];
   return fromInUsd * USD_REFERENCE_RATES[to];
@@ -156,7 +147,6 @@ export function ConversionPage() {
   const navigate = useNavigate();
   const fromFlagId = useId();
   const toFlagId = useId();
-  const walletBalances = useWalletBalances();
   const mobileAmountInputRef = useRef<HTMLInputElement | null>(null);
 
   const [fromCurrency, setFromCurrency] = useState<CurrencyCode>("USD");
@@ -164,6 +154,89 @@ export function ConversionPage() {
   const [amount, setAmount] = useState("0,00");
   const [isEditingMobileAmount, setIsEditingMobileAmount] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [walletBalances, setWalletBalances] = useState<
+    Record<CurrencyCode, number>
+  >({
+    ARS: 0,
+    USD: 0,
+    EUR: 0,
+  });
+  const [liveRate, setLiveRate] = useState<number | null>(null);
+  const [loadingPairKey, setLoadingPairKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    walletService
+      .getBalances()
+      .then((res) => {
+        if (!active) return;
+        const nextBalances: Record<CurrencyCode, number> = {
+          ARS: 0,
+          USD: 0,
+          EUR: 0,
+        };
+        for (const item of res.balances ?? []) {
+          const parsed = Number(item.amount);
+          if (
+            Number.isFinite(parsed) &&
+            CURRENCY_LIST.includes(item.currency)
+          ) {
+            nextBalances[item.currency] = parsed;
+          }
+        }
+        setWalletBalances(nextBalances);
+      })
+      .catch(() => {
+        // Mantiene saldos en 0 si el endpoint no responde
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (fromCurrency === toCurrency) {
+      return;
+    }
+
+    let active = true;
+    const pairKey = `${fromCurrency}->${toCurrency}`;
+
+    queueMicrotask(() => {
+      if (active) {
+        setLoadingPairKey(pairKey);
+      }
+    });
+
+    walletService
+      .getExchangeRate({ from: fromCurrency, to: toCurrency })
+      .then((res) => {
+        if (!active) return;
+        const parsedRate = Number(res.rate);
+        setLiveRate(
+          Number.isFinite(parsedRate) && parsedRate > 0
+            ? parsedRate
+            : getFallbackRate(fromCurrency, toCurrency),
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+        setLiveRate(getFallbackRate(fromCurrency, toCurrency));
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingPairKey((current) =>
+            current === pairKey ? null : current,
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fromCurrency, toCurrency]);
 
   useEffect(() => {
     if (isEditingMobileAmount) {
@@ -176,9 +249,16 @@ export function ConversionPage() {
   const isValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
   const quickAmounts = QUICK_AMOUNTS_BY_CURRENCY[fromCurrency];
 
+  const isLoadingRate =
+    fromCurrency !== toCurrency &&
+    loadingPairKey === `${fromCurrency}->${toCurrency}`;
+
   const rate = useMemo(
-    () => getRate(fromCurrency, toCurrency),
-    [fromCurrency, toCurrency],
+    () =>
+      fromCurrency === toCurrency
+        ? 1
+        : (liveRate ?? getFallbackRate(fromCurrency, toCurrency)),
+    [fromCurrency, toCurrency, liveRate],
   );
 
   const grossConvertedAmount = useMemo(
@@ -228,7 +308,11 @@ export function ConversionPage() {
 
   const formattedMobileRate = `${CURRENCY_SYMBOLS[fromCurrency]}1 = ${
     CURRENCY_SYMBOLS[toCurrency]
-  }${rate >= 1 ? rate.toFixed(2).replace(".", ",") : rate.toFixed(4).replace(".", ",")}`;
+  }${
+    rate >= 1
+      ? rate.toFixed(2).replace(".", ",")
+      : rate.toFixed(4).replace(".", ",")
+  }`;
 
   const handleFromCurrencyChange = (nextFrom: CurrencyCode) => {
     setFromCurrency(nextFrom);
@@ -483,7 +567,7 @@ export function ConversionPage() {
               ⇄
             </span>
             <p className="text-lg font-bold tabular-nums">
-              {formattedMobileRate}
+              {isLoadingRate ? "Actualizando cotización…" : formattedMobileRate}
             </p>
           </div>
 
@@ -624,7 +708,7 @@ export function ConversionPage() {
             <div className="flex items-center justify-between gap-2">
               <span className="text-auria-muted">Cotización de referencia</span>
               <span className="font-semibold text-auria-ink">
-                {formattedDesktopRate}
+                {isLoadingRate ? "Actualizando…" : formattedDesktopRate}
               </span>
             </div>
 

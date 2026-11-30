@@ -25,6 +25,7 @@ interface NormalizedTransaction {
   parsedDate: Date | null;
 }
 
+const PAGE_SIZE = 20;
 const CURRENCY_CODES: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
 
 const TYPE_FILTER_OPTIONS: { value: TransactionTypeFilter; label: string }[] = [
@@ -115,12 +116,14 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
     ? rawResponse
     : rawResponse &&
         typeof rawResponse === "object" &&
-        Array.isArray((rawResponse as { transactions?: unknown }).transactions)
-      ? (rawResponse as { transactions: unknown[] }).transactions
+        Array.isArray((rawResponse as { items?: unknown }).items)
+      ? (rawResponse as { items: unknown[] }).items
       : rawResponse &&
           typeof rawResponse === "object" &&
-          Array.isArray((rawResponse as { items?: unknown }).items)
-        ? (rawResponse as { items: unknown[] }).items
+          Array.isArray(
+            (rawResponse as { transactions?: unknown }).transactions,
+          )
+        ? (rawResponse as { transactions: unknown[] }).transactions
         : [];
 
   return candidateList
@@ -128,23 +131,39 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
       Boolean(entry && typeof entry === "object"),
     )
     .map((item, index) => {
+      const rawType = String(item.type ?? item.direction ?? "").toLowerCase();
+      const rawAmountCandidate =
+        item.amount ??
+        item.value ??
+        item.amountCredited ??
+        item.amountDebited ??
+        0;
+      const rawAmount = Number(rawAmountCandidate);
+      const numericAmount = Number.isFinite(rawAmount) ? rawAmount : 0;
+      const txType = resolveTransactionType(rawType, numericAmount);
+
       const rawCurrency =
         typeof item.currency === "string"
           ? item.currency.toUpperCase()
-          : typeof item.toCurrency === "string"
+          : txType === "CONVERT" && typeof item.toCurrency === "string"
             ? item.toCurrency.toUpperCase()
-            : "ARS";
+            : txType === "SELL" && typeof item.fromCurrency === "string"
+              ? item.fromCurrency.toUpperCase()
+              : typeof item.toCurrency === "string"
+                ? item.toCurrency.toUpperCase()
+                : "ARS";
+
       const currency: CurrencyCode = isCurrencyCode(rawCurrency)
         ? rawCurrency
         : "ARS";
 
-      const rawAmount = Number(item.amount ?? item.value ?? 0);
-      const numericAmount = Number.isFinite(rawAmount) ? rawAmount : 0;
-
-      const rawType = String(item.type ?? item.direction ?? "").toLowerCase();
-      const txType = resolveTransactionType(rawType, numericAmount);
-
       const direction: "in" | "out" = txType === "SELL" ? "out" : "in";
+
+      const pairLabel =
+        typeof item.fromCurrency === "string" &&
+        typeof item.toCurrency === "string"
+          ? `${item.fromCurrency.toUpperCase()} → ${item.toCurrency.toUpperCase()}`
+          : currency;
 
       const defaultTitleByType: Record<
         Exclude<TransactionTypeFilter, "ALL">,
@@ -152,11 +171,7 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
       > = {
         BUY: `Compra · ${currency}`,
         SELL: `Venta · ${currency}`,
-        CONVERT:
-          typeof item.fromCurrency === "string" &&
-          typeof item.toCurrency === "string"
-            ? `Conversión · ${item.fromCurrency.toUpperCase()} → ${item.toCurrency.toUpperCase()}`
-            : `Conversión · ${currency}`,
+        CONVERT: `Conversión · ${pairLabel}`,
       };
 
       const title =
@@ -164,10 +179,16 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
         (typeof item.title === "string" && item.title.trim()) ||
         defaultTitleByType[txType];
 
+      const statusText =
+        typeof item.status === "string" && item.status.trim()
+          ? item.status.trim()
+          : undefined;
+      const counterpartyText =
+        typeof item.counterparty === "string" && item.counterparty.trim()
+          ? item.counterparty.trim()
+          : undefined;
       const subtitle =
-        (typeof item.status === "string" && item.status.trim()) ||
-        (typeof item.counterparty === "string" && item.counterparty.trim()) ||
-        currency;
+        [statusText, counterpartyText].filter(Boolean).join(" · ") || currency;
 
       const timestamp =
         (typeof item.createdAt === "string" && item.createdAt) ||
@@ -183,6 +204,7 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
       const id =
         (typeof item.id === "string" && item.id) ||
         (typeof item.id === "number" && String(item.id)) ||
+        (typeof item.transactionId === "string" && item.transactionId) ||
         `tx-${index}`;
 
       return {
@@ -202,7 +224,7 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
 function ChevronDownIcon({ isOpen }: { isOpen: boolean }) {
   return (
     <svg
-      className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+      className={`h-4 w-4 shrink-0 transition-transform ${
         isOpen ? "rotate-180" : ""
       }`}
       viewBox="0 0 24 24"
@@ -227,11 +249,17 @@ export function TransactionHistoryPage() {
   const [customDateTo, setCustomDateTo] = useState("");
   const [openDropdown, setOpenDropdown] = useState<OpenDropdown>(null);
 
+  const [offset, setOffset] = useState(0);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
   const filtersBarRef = useRef<HTMLDivElement>(null);
 
   const [transactions, setTransactions] = useState<NormalizedTransaction[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingOffset, setLoadingOffset] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
+
+  const isLoading = loadingOffset === offset;
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -260,49 +288,43 @@ export function TransactionHistoryPage() {
     };
   }, [openDropdown]);
 
-  const loadTransactions = useCallback(async () => {
-    setIsLoading(true);
+  const loadTransactions = useCallback(() => {
     setError(null);
-
-    try {
-      const data = await walletService.getTransactions({
-        limit: 50,
-        offset: 0,
-      });
-      setTransactions(normalizeTransactions(data));
-    } catch (requestError) {
-      setTransactions([]);
-      setError(getTransactionsError(requestError));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    setLoadingOffset(offset);
+    setRefreshTick((tick) => tick + 1);
+  }, [offset]);
 
   useEffect(() => {
     let isActive = true;
 
     walletService
-      .getTransactions({ limit: 50, offset: 0 })
+      .getTransactions({
+        limit: PAGE_SIZE,
+        offset,
+      })
       .then((data) => {
         if (!isActive) return;
-        setTransactions(normalizeTransactions(data));
+        const list = Array.isArray(data) ? data : [];
+        setHasNextPage(list.length === PAGE_SIZE);
+        setTransactions(normalizeTransactions(list));
         setError(null);
       })
       .catch((requestError: unknown) => {
         if (!isActive) return;
         setTransactions([]);
+        setHasNextPage(false);
         setError(getTransactionsError(requestError));
       })
       .finally(() => {
         if (isActive) {
-          setIsLoading(false);
+          setLoadingOffset((current) => (current === offset ? null : current));
         }
       });
 
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [offset, refreshTick]);
 
   const hasActiveFilters =
     selectedType !== "ALL" ||
@@ -391,33 +413,25 @@ export function TransactionHistoryPage() {
     customDateTo,
   ]);
 
+  const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
+
   return (
-    <div className="mx-auto w-full max-w-110 space-y-4 lg:max-w-5xl lg:space-y-5">
+    <div className="mx-auto w-full max-w-110 space-y-5 lg:max-w-6xl lg:space-y-6">
       {/* Encabezado */}
-      <section
-        aria-labelledby="transactions-page-heading"
-        className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between lg:pt-1"
-      >
+      <section aria-labelledby="transactions-page-heading" className="lg:pt-1">
         <h1
           id="transactions-page-heading"
-          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight"
+          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[32px] lg:leading-tight"
         >
           Historial de transacciones
         </h1>
-
-        {!isLoading && !error && (
-          <p className="text-xs font-medium text-auria-muted">
-            {filteredTransactions.length}{" "}
-            {filteredTransactions.length === 1 ? "movimiento" : "movimientos"}
-          </p>
-        )}
       </section>
 
       {/* Barra superior de filtros desplegables */}
       <div
         ref={filtersBarRef}
         aria-label="Filtros del historial"
-        className="flex flex-nowrap items-center gap-1.5 sm:gap-2.5 lg:flex-wrap"
+        className="flex flex-nowrap items-center gap-2 sm:gap-2.5 lg:flex-wrap lg:gap-3"
       >
         {/* Filtro 1: Tipo de transacción */}
         <div className="relative shrink-0">
@@ -428,7 +442,7 @@ export function TransactionHistoryPage() {
             }
             aria-expanded={openDropdown === "TYPE"}
             aria-haspopup="listbox"
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest sm:gap-2 sm:px-3.5 sm:py-2 sm:text-xs ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:gap-2 lg:px-4 lg:py-2.5 lg:text-sm ${
               selectedType !== "ALL"
                 ? "bg-auria-forest text-white"
                 : "border border-auria-border bg-auria-card text-auria-ink hover:bg-auria-cream"
@@ -442,7 +456,7 @@ export function TransactionHistoryPage() {
             <div
               role="listbox"
               aria-label="Opciones de tipo de transacción"
-              className="absolute top-full left-0 z-30 mt-2 w-52 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
+              className="absolute top-full left-0 z-30 mt-2 w-56 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
             >
               {TYPE_FILTER_OPTIONS.map((option) => {
                 const isSelected = selectedType === option.value;
@@ -456,7 +470,7 @@ export function TransactionHistoryPage() {
                       setSelectedType(option.value);
                       setOpenDropdown(null);
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs transition lg:text-sm ${
                       isSelected
                         ? "bg-auria-lime-soft font-bold text-auria-forest"
                         : "font-medium text-auria-ink hover:bg-auria-page"
@@ -482,7 +496,7 @@ export function TransactionHistoryPage() {
             }
             aria-expanded={openDropdown === "CURRENCY"}
             aria-haspopup="listbox"
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest sm:gap-2 sm:px-3.5 sm:py-2 sm:text-xs ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:gap-2 lg:px-4 lg:py-2.5 lg:text-sm ${
               selectedCurrency !== "ALL"
                 ? "bg-auria-forest text-white"
                 : "border border-auria-border bg-auria-card text-auria-ink hover:bg-auria-cream"
@@ -496,7 +510,7 @@ export function TransactionHistoryPage() {
             <div
               role="listbox"
               aria-label="Opciones de moneda"
-              className="absolute top-full left-0 z-30 mt-2 w-44 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
+              className="absolute top-full left-0 z-30 mt-2 w-48 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
             >
               <button
                 type="button"
@@ -506,7 +520,7 @@ export function TransactionHistoryPage() {
                   setSelectedCurrency("ALL");
                   setOpenDropdown(null);
                 }}
-                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs transition lg:text-sm ${
                   selectedCurrency === "ALL"
                     ? "bg-auria-lime-soft font-bold text-auria-forest"
                     : "font-medium text-auria-ink hover:bg-auria-page"
@@ -530,7 +544,7 @@ export function TransactionHistoryPage() {
                       setSelectedCurrency(currency);
                       setOpenDropdown(null);
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs tabular-nums transition ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs tabular-nums transition lg:text-sm ${
                       isSelected
                         ? "bg-auria-lime-soft font-bold text-auria-forest"
                         : "font-medium text-auria-ink hover:bg-auria-page"
@@ -554,7 +568,7 @@ export function TransactionHistoryPage() {
             }
             aria-expanded={openDropdown === "DATE"}
             aria-haspopup="listbox"
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest sm:gap-2 sm:px-3.5 sm:py-2 sm:text-xs ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:gap-2 lg:px-4 lg:py-2.5 lg:text-sm ${
               selectedDateRange !== "ALL"
                 ? "bg-auria-forest text-white"
                 : "border border-auria-border bg-auria-card text-auria-ink hover:bg-auria-cream"
@@ -568,7 +582,7 @@ export function TransactionHistoryPage() {
             <div
               role="listbox"
               aria-label="Opciones de fecha"
-              className="absolute top-full right-0 z-30 mt-2 w-64 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg sm:right-auto sm:left-0"
+              className="absolute top-full right-0 z-30 mt-2 w-68 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg sm:right-auto sm:left-0"
             >
               {DATE_FILTER_OPTIONS.map((option) => {
                 const isSelected = selectedDateRange === option.value;
@@ -584,7 +598,7 @@ export function TransactionHistoryPage() {
                         setOpenDropdown(null);
                       }
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs transition lg:text-sm ${
                       isSelected
                         ? "bg-auria-lime-soft font-bold text-auria-forest"
                         : "font-medium text-auria-ink hover:bg-auria-page"
@@ -599,7 +613,7 @@ export function TransactionHistoryPage() {
               {selectedDateRange === "CUSTOM" && (
                 <div className="mt-1.5 space-y-2 border-t border-auria-border px-2 pt-2.5 pb-1">
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="space-y-1 text-[11px] font-medium text-auria-muted">
+                    <label className="space-y-1 text-xs font-medium text-auria-muted">
                       <span>Desde</span>
                       <input
                         type="date"
@@ -607,10 +621,10 @@ export function TransactionHistoryPage() {
                         onChange={(event) =>
                           setCustomDateFrom(event.target.value)
                         }
-                        className="w-full rounded-xl border border-auria-border bg-auria-page px-2 py-1.5 text-xs text-auria-ink focus:border-auria-forest focus:outline-none"
+                        className="w-full rounded-xl border border-auria-border bg-auria-page px-2.5 py-1.5 text-xs text-auria-ink focus:border-auria-forest focus:outline-none"
                       />
                     </label>
-                    <label className="space-y-1 text-[11px] font-medium text-auria-muted">
+                    <label className="space-y-1 text-xs font-medium text-auria-muted">
                       <span>Hasta</span>
                       <input
                         type="date"
@@ -618,14 +632,14 @@ export function TransactionHistoryPage() {
                         onChange={(event) =>
                           setCustomDateTo(event.target.value)
                         }
-                        className="w-full rounded-xl border border-auria-border bg-auria-page px-2 py-1.5 text-xs text-auria-ink focus:border-auria-forest focus:outline-none"
+                        className="w-full rounded-xl border border-auria-border bg-auria-page px-2.5 py-1.5 text-xs text-auria-ink focus:border-auria-forest focus:outline-none"
                       />
                     </label>
                   </div>
                   <button
                     type="button"
                     onClick={() => setOpenDropdown(null)}
-                    className="w-full cursor-pointer rounded-xl bg-auria-forest py-1.5 text-xs font-semibold text-white transition hover:bg-auria-forest/90"
+                    className="w-full cursor-pointer rounded-xl bg-auria-forest py-2 text-xs font-semibold text-white transition hover:bg-auria-forest/90"
                   >
                     Aplicar fechas
                   </button>
@@ -640,7 +654,7 @@ export function TransactionHistoryPage() {
           <button
             type="button"
             onClick={handleClearFilters}
-            className="shrink-0 cursor-pointer px-1.5 py-1.5 text-[11px] font-semibold whitespace-nowrap text-auria-forest transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest sm:px-2 sm:text-xs"
+            className="shrink-0 cursor-pointer px-2 py-2 text-xs font-semibold whitespace-nowrap text-auria-forest transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:text-sm"
           >
             Limpiar
           </button>
@@ -651,7 +665,7 @@ export function TransactionHistoryPage() {
       <section aria-label="Listado completo de transacciones">
         {isLoading ? (
           <div
-            className="space-y-2.5"
+            className="space-y-3"
             role="status"
             aria-busy="true"
             aria-label="Cargando historial de transacciones"
@@ -659,35 +673,35 @@ export function TransactionHistoryPage() {
             {[0, 1, 2, 3, 4].map((skeleton) => (
               <div
                 key={skeleton}
-                className="h-18 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
+                className="h-20 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
               />
             ))}
           </div>
         ) : error ? (
           <Card className="space-y-3 rounded-2xl border border-auria-border bg-auria-card p-5 shadow-xs lg:p-6">
             <div role="alert" aria-live="polite">
-              <h2 className="text-sm font-bold text-auria-ink lg:text-base">
+              <h2 className="text-base font-bold text-auria-ink lg:text-lg">
                 No pudimos cargar el historial
               </h2>
-              <p className="mt-1 text-xs text-auria-muted lg:text-sm">
+              <p className="mt-1 text-sm text-auria-muted lg:text-base">
                 {error}
               </p>
             </div>
             <Button
               type="button"
               variant="secondary"
-              className="min-h-10 w-full rounded-xl text-xs font-semibold sm:w-auto sm:px-6"
-              onClick={() => void loadTransactions()}
+              className="min-h-11 w-full rounded-xl text-sm font-semibold sm:w-auto sm:px-6"
+              onClick={loadTransactions}
             >
               Reintentar
             </Button>
           </Card>
         ) : filteredTransactions.length === 0 ? (
           <Card className="space-y-2 rounded-2xl border border-auria-border bg-auria-card p-6 text-center shadow-xs lg:p-8">
-            <p className="text-sm font-bold text-auria-ink lg:text-base">
+            <p className="text-base font-bold text-auria-ink lg:text-lg">
               Todavía no hay movimientos para mostrar
             </p>
-            <p className="mx-auto max-w-md text-xs text-auria-muted lg:text-sm">
+            <p className="mx-auto max-w-md text-sm text-auria-muted lg:text-base">
               {hasActiveFilters
                 ? "No encontramos transacciones que coincidan con los filtros seleccionados."
                 : "Cuando realices operaciones en tu billetera, aparecerán acá."}
@@ -697,7 +711,7 @@ export function TransactionHistoryPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-9 rounded-xl px-4 text-xs font-semibold"
+                  className="min-h-10 rounded-xl px-5 text-sm font-semibold"
                   onClick={handleClearFilters}
                 >
                   Restablecer filtros
@@ -706,66 +720,109 @@ export function TransactionHistoryPage() {
             )}
           </Card>
         ) : (
-          <ul className="space-y-2.5" aria-label="Listado de transacciones">
-            {filteredTransactions.map((tx) => {
-              const isIncoming = tx.direction === "in";
-              const typeBadgeLabel =
-                tx.txType === "BUY"
-                  ? "Compra"
-                  : tx.txType === "SELL"
-                    ? "Venta"
-                    : "Conversión";
+          <div className="space-y-4">
+            <ul className="space-y-3" aria-label="Listado de transacciones">
+              {filteredTransactions.map((tx) => {
+                const isIncoming = tx.direction === "in";
+                const typeBadgeLabel =
+                  tx.txType === "BUY"
+                    ? "Compra"
+                    : tx.txType === "SELL"
+                      ? "Venta"
+                      : "Conversión";
 
-              return (
-                <li key={tx.id}>
-                  <Card className="flex items-center justify-between gap-4 rounded-2xl border border-auria-border bg-auria-card px-4 py-3.5 shadow-2xs transition hover:border-auria-forest/30 lg:px-5 lg:py-4">
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
-                          isIncoming
-                            ? "bg-auria-lime/35 text-auria-forest"
-                            : "bg-auria-cream text-auria-ink"
-                        }`}
-                      >
-                        {tx.txType === "CONVERT" ? "⇄" : isIncoming ? "↓" : "↑"}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-bold text-auria-ink">
-                            {tx.title}
+                return (
+                  <li key={tx.id}>
+                    <Card className="flex items-center justify-between gap-4 rounded-2xl border border-auria-border bg-auria-card px-4 py-4 shadow-2xs transition hover:border-auria-forest/30 lg:px-6 lg:py-5">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold lg:h-12 lg:w-12 lg:text-lg ${
+                            isIncoming
+                              ? "bg-auria-lime/35 text-auria-forest"
+                              : "bg-auria-cream text-auria-ink"
+                          }`}
+                        >
+                          {tx.txType === "CONVERT"
+                            ? "⇄"
+                            : isIncoming
+                              ? "↓"
+                              : "↑"}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <p className="truncate text-base font-bold text-auria-ink lg:text-lg">
+                              {tx.title}
+                            </p>
+                            <span className="hidden rounded-full bg-auria-page px-2.5 py-0.5 text-xs font-semibold text-auria-muted sm:inline-block">
+                              {typeBadgeLabel}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-auria-muted lg:text-sm">
+                            {tx.subtitle}
+                            {tx.timestamp
+                              ? ` · ${formatTransactionDate(tx.timestamp)}`
+                              : ""}
                           </p>
-                          <span className="hidden rounded-full bg-auria-page px-2 py-0.5 text-[11px] font-semibold text-auria-muted sm:inline-block">
-                            {typeBadgeLabel}
-                          </span>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-auria-muted">
-                          {tx.subtitle}
-                          {tx.timestamp
-                            ? ` · ${formatTransactionDate(tx.timestamp)}`
-                            : ""}
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <p
+                          className={`text-base font-bold tabular-nums lg:text-lg ${
+                            isIncoming ? "text-auria-forest" : "text-auria-ink"
+                          }`}
+                        >
+                          {tx.txType === "CONVERT"
+                            ? ""
+                            : isIncoming
+                              ? "+"
+                              : "-"}
+                          {formatCurrencyAmount(tx.amount, tx.currency)}
+                        </p>
+                        <p className="text-xs font-medium text-auria-muted lg:text-sm">
+                          {tx.currency}
                         </p>
                       </div>
-                    </div>
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
 
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={`text-sm font-bold tabular-nums lg:text-base ${
-                          isIncoming ? "text-auria-forest" : "text-auria-ink"
-                        }`}
-                      >
-                        {tx.txType === "CONVERT" ? "" : isIncoming ? "+" : "-"}
-                        {formatCurrencyAmount(tx.amount, tx.currency)}
-                      </p>
-                      <p className="text-[11px] font-medium text-auria-muted">
-                        {tx.currency}
-                      </p>
-                    </div>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
+            {(offset > 0 || hasNextPage) && (
+              <nav
+                aria-label="Paginación del historial"
+                className="flex items-center justify-between gap-3 pt-1"
+              >
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={offset === 0 || isLoading}
+                  onClick={() =>
+                    setOffset((prev) => Math.max(0, prev - PAGE_SIZE))
+                  }
+                  className="min-h-11 rounded-xl px-4 text-sm font-semibold"
+                >
+                  ← Anterior
+                </Button>
+
+                <span className="text-sm font-semibold text-auria-muted tabular-nums">
+                  Página {currentPage}
+                </span>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!hasNextPage || isLoading}
+                  onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+                  className="min-h-11 rounded-xl px-4 text-sm font-semibold"
+                >
+                  Siguiente →
+                </Button>
+              </nav>
+            )}
+          </div>
         )}
       </section>
     </div>
