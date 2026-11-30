@@ -183,15 +183,9 @@ export function TransactionHistorySection() {
           </Button>
         </Card>
       ) : !transactions || transactions.length === 0 ? (
-        <Card className="border border-auria-border bg-auria-card p-5 shadow-xs lg:p-4">
-          <h3 className="text-sm font-semibold text-auria-ink">
-            Todavía no hay movimientos registrados
-          </h3>
-          <p className="mt-1 text-xs text-auria-muted">
-            Cuando compres, vendas o conviertas divisas, vas a ver tus últimos
-            movimientos acá.
-          </p>
-        </Card>
+        <p className="py-1 text-xs font-medium text-auria-muted lg:text-[13px]">
+          Todavía no hay movimientos registrados
+        </p>
       ) : (
         <ul
           className="divide-y divide-auria-border/70 border-y border-auria-border/70"
@@ -216,7 +210,7 @@ export function TransactionHistorySection() {
                   )}
                 </div>
 
-                <p className="shrink-0 text-sm font-semibold tracking-tight text-auria-ink tabular-nums">
+                <p className="shrink-0 text-sm font-semibold tracking-tight whitespace-nowrap text-auria-ink tabular-nums">
                   {formatCurrencyAmount(amount, currency)}
                 </p>
               </li>

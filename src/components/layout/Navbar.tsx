@@ -5,6 +5,11 @@ import { useAuth } from "@/hooks/useAuth";
 
 type SidebarIconName = "home" | "activity" | "operations" | "account";
 
+interface AssistantTriggerProps {
+  isAssistantOpen?: boolean;
+  onToggleAssistant?: () => void;
+}
+
 const DESKTOP_SIDEBAR_ITEMS: {
   to: string;
   label: string;
@@ -137,10 +142,20 @@ function getInitials(name?: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function AssistantButton({ className = "" }: { className?: string }) {
+function AssistantButton({
+  className = "",
+  isExpanded = false,
+  onClick,
+}: {
+  className?: string;
+  isExpanded?: boolean;
+  onClick?: () => void;
+}) {
   return (
     <button
       type="button"
+      onClick={onClick}
+      aria-expanded={isExpanded}
       aria-label="Asistente AuriaWallet"
       title="Asistente AuriaWallet"
       className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-auria-lime text-auria-forest shadow-md transition hover:scale-105 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest ${className}`}
@@ -157,7 +172,10 @@ function AssistantButton({ className = "" }: { className?: string }) {
   );
 }
 
-export function DesktopTopBar() {
+export function DesktopTopBar({
+  isAssistantOpen = false,
+  onToggleAssistant,
+}: AssistantTriggerProps) {
   const { user } = useAuth();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -290,12 +308,19 @@ export function DesktopTopBar() {
         )}
       </div>
 
-      <AssistantButton className="h-10 w-10" />
+      <AssistantButton
+        className="h-10 w-10"
+        isExpanded={isAssistantOpen}
+        onClick={onToggleAssistant}
+      />
     </div>
   );
 }
 
-export function Navbar() {
+export function Navbar({
+  isAssistantOpen = false,
+  onToggleAssistant,
+}: AssistantTriggerProps) {
   const { logout } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -331,7 +356,11 @@ export function Navbar() {
       </header>
 
       {/* Botón flotante de asistente en móvil (< lg) */}
-      <AssistantButton className="fixed right-5 bottom-20 z-20 lg:hidden" />
+      <AssistantButton
+        className="fixed right-5 bottom-20 z-20 lg:hidden"
+        isExpanded={isAssistantOpen}
+        onClick={onToggleAssistant}
+      />
 
       {/* Barra de navegación inferior en móvil (< lg) */}
       <nav
