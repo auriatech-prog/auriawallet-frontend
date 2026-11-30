@@ -77,7 +77,7 @@ export function BalanceCard({
       type="button"
       onClick={onSelect}
       aria-pressed={isSelected}
-      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border bg-auria-card px-4 py-3.5 text-left shadow-xs transition hover:border-auria-forest/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:h-full lg:flex-col lg:items-start lg:justify-between lg:gap-2 lg:px-3.5 lg:py-3 ${
+      className={`flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-2xl border bg-auria-card px-4 py-3.5 text-left shadow-xs transition hover:border-auria-forest/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:h-full lg:flex-col lg:items-start lg:justify-between lg:gap-2 lg:px-3.5 lg:py-3 ${
         isSelected
           ? "border-auria-forest/45 bg-auria-lime-soft/20 ring-1 ring-auria-forest/20"
           : "border-auria-border"
@@ -93,8 +93,8 @@ export function BalanceCard({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 lg:w-full lg:justify-between lg:pt-0.5">
-        <p className="text-sm font-semibold tracking-tight text-auria-ink tabular-nums sm:text-base lg:text-sm lg:font-bold">
+      <div className="flex min-w-0 shrink-0 items-center gap-2 lg:w-full lg:justify-between lg:pt-0.5">
+        <p className="text-sm font-semibold tracking-tight whitespace-nowrap text-auria-ink tabular-nums sm:text-base lg:text-xs lg:font-bold xl:text-sm">
           {amount === null
             ? "—"
             : isVisible
@@ -102,7 +102,7 @@ export function BalanceCard({
               : "••••••"}
         </p>
         <svg
-          className="h-4 w-4 text-auria-muted lg:hidden"
+          className="h-4 w-4 shrink-0 text-auria-muted lg:hidden"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
