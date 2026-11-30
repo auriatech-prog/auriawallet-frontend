@@ -46,7 +46,7 @@ export function formatCurrencyAmount(
   const config = CURRENCY_CONFIG[currency];
 
   if (Number.isNaN(numeric)) {
-    return `${config.symbol} 0,00`;
+    return `${config.symbol}\u00a00,00`;
   }
 
   const formattedNumber = new Intl.NumberFormat(config.locale, {
@@ -55,5 +55,5 @@ export function formatCurrencyAmount(
     maximumFractionDigits: config.decimals,
   }).format(numeric);
 
-  return `${config.symbol} ${formattedNumber}`;
+  return `${config.symbol}\u00a0${formattedNumber}`;
 }

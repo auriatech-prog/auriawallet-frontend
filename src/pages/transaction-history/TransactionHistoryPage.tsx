@@ -673,7 +673,7 @@ export function TransactionHistoryPage() {
             {[0, 1, 2, 3, 4].map((skeleton) => (
               <div
                 key={skeleton}
-                className="h-20 animate-pulse rounded-2xl border border-auria-border bg-auria-card"
+                className="h-16 animate-pulse rounded-xl bg-auria-card/70"
               />
             ))}
           </div>
@@ -697,31 +697,29 @@ export function TransactionHistoryPage() {
             </Button>
           </Card>
         ) : filteredTransactions.length === 0 ? (
-          <Card className="space-y-2 rounded-2xl border border-auria-border bg-auria-card p-6 text-center shadow-xs lg:p-8">
-            <p className="text-base font-bold text-auria-ink lg:text-lg">
+          <div className="space-y-2 py-1">
+            <p className="text-xs font-medium text-auria-muted lg:text-sm">
               Todavía no hay movimientos para mostrar
             </p>
-            <p className="mx-auto max-w-md text-sm text-auria-muted lg:text-base">
-              {hasActiveFilters
-                ? "No encontramos transacciones que coincidan con los filtros seleccionados."
-                : "Cuando realices operaciones en tu billetera, aparecerán acá."}
-            </p>
             {hasActiveFilters && (
-              <div className="pt-2">
+              <div>
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-10 rounded-xl px-5 text-sm font-semibold"
+                  className="min-h-9 rounded-xl px-4 text-xs font-semibold"
                   onClick={handleClearFilters}
                 >
                   Restablecer filtros
                 </Button>
               </div>
             )}
-          </Card>
+          </div>
         ) : (
           <div className="space-y-4">
-            <ul className="space-y-3" aria-label="Listado de transacciones">
+            <ul
+              className="divide-y divide-auria-border/70 border-y border-auria-border/70"
+              aria-label="Listado de transacciones"
+            >
               {filteredTransactions.map((tx) => {
                 const isIncoming = tx.direction === "in";
                 const typeBadgeLabel =
@@ -732,59 +730,52 @@ export function TransactionHistoryPage() {
                       : "Conversión";
 
                 return (
-                  <li key={tx.id}>
-                    <Card className="flex items-center justify-between gap-4 rounded-2xl border border-auria-border bg-auria-card px-4 py-4 shadow-2xs transition hover:border-auria-forest/30 lg:px-6 lg:py-5">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <span
-                          aria-hidden="true"
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold lg:h-12 lg:w-12 lg:text-lg ${
-                            isIncoming
-                              ? "bg-auria-lime/35 text-auria-forest"
-                              : "bg-auria-cream text-auria-ink"
-                          }`}
-                        >
-                          {tx.txType === "CONVERT"
-                            ? "⇄"
-                            : isIncoming
-                              ? "↓"
-                              : "↑"}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <p className="truncate text-base font-bold text-auria-ink lg:text-lg">
-                              {tx.title}
-                            </p>
-                            <span className="hidden rounded-full bg-auria-page px-2.5 py-0.5 text-xs font-semibold text-auria-muted sm:inline-block">
-                              {typeBadgeLabel}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-xs text-auria-muted lg:text-sm">
-                            {tx.subtitle}
-                            {tx.timestamp
-                              ? ` · ${formatTransactionDate(tx.timestamp)}`
-                              : ""}
+                  <li
+                    key={tx.id}
+                    className="flex items-center justify-between gap-3 py-3.5 lg:gap-4 lg:py-4"
+                  >
+                    <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold lg:h-11 lg:w-11 lg:text-base ${
+                          isIncoming
+                            ? "bg-auria-lime/35 text-auria-forest"
+                            : "bg-auria-cream text-auria-ink"
+                        }`}
+                      >
+                        {tx.txType === "CONVERT" ? "⇄" : isIncoming ? "↓" : "↑"}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-bold text-auria-ink lg:text-base">
+                            {tx.title}
                           </p>
+                          <span className="hidden rounded-full bg-auria-card px-2.5 py-0.5 text-xs font-semibold text-auria-muted sm:inline-block">
+                            {typeBadgeLabel}
+                          </span>
                         </div>
+                        <p className="mt-0.5 truncate text-xs text-auria-muted">
+                          {tx.subtitle}
+                          {tx.timestamp
+                            ? ` · ${formatTransactionDate(tx.timestamp)}`
+                            : ""}
+                        </p>
                       </div>
+                    </div>
 
-                      <div className="shrink-0 text-right">
-                        <p
-                          className={`text-base font-bold tabular-nums lg:text-lg ${
-                            isIncoming ? "text-auria-forest" : "text-auria-ink"
-                          }`}
-                        >
-                          {tx.txType === "CONVERT"
-                            ? ""
-                            : isIncoming
-                              ? "+"
-                              : "-"}
-                          {formatCurrencyAmount(tx.amount, tx.currency)}
-                        </p>
-                        <p className="text-xs font-medium text-auria-muted lg:text-sm">
-                          {tx.currency}
-                        </p>
-                      </div>
-                    </Card>
+                    <div className="shrink-0 text-right">
+                      <p
+                        className={`text-sm font-bold whitespace-nowrap tabular-nums lg:text-base ${
+                          isIncoming ? "text-auria-forest" : "text-auria-ink"
+                        }`}
+                      >
+                        {tx.txType === "CONVERT" ? "" : isIncoming ? "+" : "-"}
+                        {formatCurrencyAmount(tx.amount, tx.currency)}
+                      </p>
+                      <p className="text-xs font-medium text-auria-muted">
+                        {tx.currency}
+                      </p>
+                    </div>
                   </li>
                 );
               })}
