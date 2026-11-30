@@ -71,6 +71,11 @@ function toEditableNumberString(value: number): string {
   return String(Number(value.toFixed(2))).replace(".", ",");
 }
 
+function toDotDecimalInputString(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return String(Number(value.toFixed(2)));
+}
+
 function CurrencyFlag({
   code,
   instanceId,
@@ -152,6 +157,7 @@ export function ConversionPage() {
   const [fromCurrency, setFromCurrency] = useState<CurrencyCode>("USD");
   const [toCurrency, setToCurrency] = useState<CurrencyCode>("EUR");
   const [amount, setAmount] = useState("0,00");
+  const [desktopAmountInput, setDesktopAmountInput] = useState("");
   const [isEditingMobileAmount, setIsEditingMobileAmount] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -279,8 +285,9 @@ export function ConversionPage() {
     [isValidAmount, grossConvertedAmount, feeAmount],
   );
 
+  const availableBalance = walletBalances[fromCurrency] ?? 0;
   const formattedAvailableBalance = formatCurrencyAmount(
-    walletBalances[fromCurrency] ?? 0,
+    availableBalance,
     fromCurrency,
   );
   const formattedSourceAmount = formatCurrencyAmount(
@@ -341,6 +348,9 @@ export function ConversionPage() {
     if (isValidAmount) {
       const nextValue = Number(finalConvertedAmount.toFixed(2));
       setAmount(nextValue > 0 ? formatPlainNumber(nextValue) : "0,00");
+      setDesktopAmountInput(
+        nextValue > 0 ? toDotDecimalInputString(nextValue) : "",
+      );
     }
 
     if (error) setError(null);
@@ -348,6 +358,7 @@ export function ConversionPage() {
 
   const handleQuickAmountSelect = (presetAmount: number) => {
     setAmount(formatPlainNumber(presetAmount));
+    setDesktopAmountInput(String(presetAmount));
     if (error) setError(null);
   };
 
@@ -355,6 +366,13 @@ export function ConversionPage() {
     event.preventDefault();
     if (!isValidAmount) {
       setError("Ingresá un monto mayor a 0 para convertir.");
+      return;
+    }
+
+    if (numericAmount > availableBalance) {
+      setError(
+        `Saldo insuficiente en ${fromCurrency}. Disponible: ${formattedAvailableBalance}.`,
+      );
       return;
     }
 
@@ -366,6 +384,7 @@ export function ConversionPage() {
         currency: fromCurrency,
         targetCurrency: toCurrency,
         amount: numericAmount,
+        decimalAmount: numericAmount.toFixed(2),
         convertedAmount: finalConvertedAmount,
         grossConvertedAmount,
         feeAmount,
@@ -447,11 +466,13 @@ export function ConversionPage() {
                   onChange={(event) => {
                     const raw = event.target.value.replace(/[^0-9.,]/g, "");
                     setAmount(raw);
+                    setDesktopAmountInput(raw);
                     if (error) setError(null);
                   }}
                   onBlur={() => {
                     const parsed = parseAmountInput(amount);
                     setAmount(formatPlainNumber(parsed));
+                    setDesktopAmountInput(toDotDecimalInputString(parsed));
                     setIsEditingMobileAmount(false);
                   }}
                   onKeyDown={(event) => {
@@ -459,6 +480,7 @@ export function ConversionPage() {
                       event.preventDefault();
                       const parsed = parseAmountInput(amount);
                       setAmount(formatPlainNumber(parsed));
+                      setDesktopAmountInput(toDotDecimalInputString(parsed));
                       setIsEditingMobileAmount(false);
                     }
                   }}
@@ -623,9 +645,11 @@ export function ConversionPage() {
               min="0"
               step="any"
               placeholder="0.00"
-              value={String(numericAmount || "")}
+              value={desktopAmountInput}
               onChange={(event) => {
-                setAmount(event.target.value);
+                const nextRaw = event.target.value;
+                setDesktopAmountInput(nextRaw);
+                setAmount(nextRaw);
                 if (error) setError(null);
               }}
               error={error ?? undefined}

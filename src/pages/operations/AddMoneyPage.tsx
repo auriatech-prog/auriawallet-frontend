@@ -245,6 +245,7 @@ export function AddMoneyPage() {
         operationType: "add",
         title: "Añadir dinero",
         amount: numericAmount,
+        decimalAmount: numericAmount.toFixed(2),
         feeAmount: 0,
         feeRate: 0,
         currency,
