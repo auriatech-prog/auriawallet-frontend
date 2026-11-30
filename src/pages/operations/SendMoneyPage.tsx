@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
@@ -23,15 +23,6 @@ const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   EUR: [25, 50, 100, 250],
 };
 
-const SEND_COMMISSION_RATE = 0.01;
-
-interface RecipientPreview {
-  fullName: string;
-  alias: string;
-  cbu: string;
-  institution: string;
-}
-
 function getStoredLimit(currency: CurrencyCode): number {
   try {
     const raw = localStorage.getItem(LIMITS_STORAGE_KEY);
@@ -46,9 +37,8 @@ function getStoredLimit(currency: CurrencyCode): number {
   }
 }
 
-function getSendCommission(amount: number): number {
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  return Number((amount * SEND_COMMISSION_RATE).toFixed(2));
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
 function CurrencyFlag({
@@ -124,103 +114,11 @@ function CurrencyFlag({
   );
 }
 
-function previewRecipientAccount(rawInput: string): RecipientPreview | null {
-  const cleaned = rawInput.trim();
-  if (!cleaned) return null;
-
-  const digitsOnly = cleaned.replace(/\D/g, "");
-  const isCbuInput = digitsOnly.length >= 18;
-  const isPhoneInput =
-    !cleaned.includes("@") &&
-    !isCbuInput &&
-    digitsOnly.length >= 8 &&
-    digitsOnly.length < 18;
-
-  const knownAccounts: Record<string, RecipientPreview> = {
-    juli: {
-      fullName: "Juliana Gusella",
-      alias: "juliana.auria.wallet",
-      cbu: "0000003100084920194821",
-      institution: "Auria Digital S.A.",
-    },
-    nico: {
-      fullName: "Nicolás Herrera",
-      alias: "nico.auria.wallet",
-      cbu: "0000003100041928374650",
-      institution: "Auria Digital S.A.",
-    },
-    nicolas: {
-      fullName: "Nicolás Herrera",
-      alias: "nicolas.auria.wallet",
-      cbu: "0000003100041928374650",
-      institution: "Auria Digital S.A.",
-    },
-  };
-
-  const normalizedKey = cleaned
-    .toLowerCase()
-    .split(".")[0]
-    .replace(/[^a-z0-9]/g, "");
-
-  const matchedKnown = knownAccounts[normalizedKey];
-
-  const words = cleaned
-    .split(/[.\s_-]+/)
-    .filter(
-      (part) =>
-        /[a-zA-Z]/.test(part) &&
-        part.toLowerCase() !== "auria" &&
-        part.toLowerCase() !== "wallet",
-    );
-
-  const derivedName =
-    words.length > 0
-      ? words
-          .slice(0, 3)
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-          .join(" ")
-      : isPhoneInput
-        ? `Contacto ${digitsOnly.slice(-4)}`
-        : "Titular Cuenta Auria";
-
-  const seedDigits = cleaned
-    .split("")
-    .reduce(
-      (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 9000000000,
-      1000000000,
-    );
-
-  const fallbackCbu = `0000003100${String(seedDigits).padStart(12, "0")}`;
-  const slug =
-    cleaned
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9.]/g, "") || "cuenta.auria";
-
-  return {
-    fullName: matchedKnown?.fullName || derivedName,
-    alias:
-      matchedKnown?.alias ||
-      (isCbuInput
-        ? "sin.alias.registrado"
-        : isPhoneInput
-          ? `tel:${digitsOnly}`
-          : slug.includes(".")
-            ? slug
-            : `${slug}.auria.wallet`),
-    cbu:
-      matchedKnown?.cbu ||
-      (isCbuInput ? digitsOnly.slice(0, 22).padEnd(22, "0") : fallbackCbu),
-    institution: matchedKnown?.institution || "Auria Digital S.A.",
-  };
-}
-
 export function SendMoneyPage() {
   const navigate = useNavigate();
 
   const [currency, setCurrency] = useState<CurrencyCode>("ARS");
-  const [recipient, setRecipient] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -265,9 +163,8 @@ export function SendMoneyPage() {
   const isValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
   const maxOperationLimit = getStoredLimit(currency);
   const quickAmounts = QUICK_AMOUNTS_BY_CURRENCY[currency];
-  const commissionAmount = getSendCommission(isValidAmount ? numericAmount : 0);
-  const totalDebitAmount =
-    (isValidAmount ? numericAmount : 0) + commissionAmount;
+  const commissionAmount = 0;
+  const totalDebitAmount = isValidAmount ? numericAmount : 0;
 
   const formattedAmount = formatCurrencyAmount(
     isValidAmount ? numericAmount : 0,
@@ -275,11 +172,6 @@ export function SendMoneyPage() {
   );
   const formattedCommission = formatCurrencyAmount(commissionAmount, currency);
   const formattedTotalDebit = formatCurrencyAmount(totalDebitAmount, currency);
-
-  const recipientPreview = useMemo(
-    () => previewRecipientAccount(recipient),
-    [recipient],
-  );
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
@@ -293,10 +185,15 @@ export function SendMoneyPage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmedRecipient = recipient.trim();
+    const normalizedEmail = recipientEmail.trim().toLowerCase();
 
-    if (!trimmedRecipient) {
-      setError("Ingresá un alias, CBU/CVU, email o teléfono del destinatario.");
+    if (!normalizedEmail) {
+      setError("Ingresá el email de la cuenta de Auria Wallet destinataria.");
+      return;
+    }
+
+    if (!isValidEmail(normalizedEmail)) {
+      setError("Ingresá un correo electrónico válido.");
       return;
     }
 
@@ -325,14 +222,12 @@ export function SendMoneyPage() {
       state: {
         operationType: "send",
         title: "Enviar dinero",
-        recipient: trimmedRecipient,
-        recipientName: recipientPreview?.fullName,
-        recipientAlias: recipientPreview?.alias,
-        recipientCbu: recipientPreview?.cbu,
-        recipientBank: recipientPreview?.institution,
+        recipient: normalizedEmail,
+        recipientEmail: normalizedEmail,
         amount: numericAmount,
-        commission: commissionAmount,
-        totalDebit: totalDebitAmount,
+        decimalAmount: numericAmount.toFixed(2),
+        commission: 0,
+        totalDebit: numericAmount,
         currency,
         note: note.trim() || undefined,
       },
@@ -407,40 +302,28 @@ export function SendMoneyPage() {
 
           <section aria-label="Destinatario" className="min-w-0 space-y-2.5">
             <label
-              htmlFor="mobile-send-recipient"
+              htmlFor="mobile-send-recipient-email"
               className="block text-base font-bold text-auria-ink"
             >
-              Destinatario
+              Email del destinatario
             </label>
 
             <input
-              id="mobile-send-recipient"
-              type="text"
-              placeholder="Alias, CBU/CVU, email o teléfono"
-              value={recipient}
+              id="mobile-send-recipient-email"
+              type="email"
+              autoComplete="email"
+              placeholder="destino@ejemplo.com"
+              value={recipientEmail}
               onChange={(event) => {
-                setRecipient(event.target.value);
+                setRecipientEmail(event.target.value);
                 if (error) setError(null);
               }}
               className="min-h-13 w-full min-w-0 rounded-2xl border border-auria-border bg-auria-card px-4 py-3 text-base font-medium text-auria-ink placeholder:text-auria-muted focus:border-auria-forest focus:outline-none"
             />
 
-            {recipientPreview && (
-              <div className="min-w-0 space-y-1 rounded-2xl border border-auria-border bg-auria-card/85 px-4 py-2.5 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">Para</span>
-                  <span className="truncate font-bold text-auria-ink">
-                    {recipientPreview.fullName}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">Destino</span>
-                  <span className="truncate font-mono text-xs font-semibold text-auria-ink">
-                    {recipientPreview.alias}
-                  </span>
-                </div>
-              </div>
-            )}
+            <p className="text-xs text-auria-muted">
+              Transferencia interna entre cuentas Auria Wallet, sin comisión.
+            </p>
           </section>
 
           <section
@@ -506,9 +389,9 @@ export function SendMoneyPage() {
 
             <div className="space-y-1.5 rounded-2xl border border-auria-border bg-auria-card/75 px-4 py-3 text-sm tabular-nums">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-auria-muted">Comisión (1%)</span>
-                <span className="font-semibold text-auria-ink">
-                  {formattedCommission}
+                <span className="text-auria-muted">Comisión</span>
+                <span className="font-semibold text-auria-forest">
+                  {formattedCommission} (Sin cargo)
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-auria-border/70 pt-2">
@@ -563,42 +446,24 @@ export function SendMoneyPage() {
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-auria-border/70 pt-5">
+          <div className="space-y-2 border-t border-auria-border/70 pt-5">
             <div className="[&_label]:text-base [&_label]:font-bold [&_label]:text-auria-ink">
               <Input
-                label="Destinatario"
-                type="text"
-                placeholder="Alias, CBU/CVU o email"
-                value={recipient}
+                label="Email del destinatario"
+                type="email"
+                autoComplete="email"
+                placeholder="destino@ejemplo.com"
+                value={recipientEmail}
                 onChange={(event) => {
-                  setRecipient(event.target.value);
+                  setRecipientEmail(event.target.value);
                   if (error) setError(null);
                 }}
               />
             </div>
-
-            {recipientPreview && (
-              <div className="space-y-2 rounded-2xl border border-auria-border bg-auria-page/65 px-5 py-3.5 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">Titular</span>
-                  <span className="font-semibold text-auria-ink">
-                    {recipientPreview.fullName}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">Alias</span>
-                  <span className="font-mono font-semibold text-auria-ink">
-                    {recipientPreview.alias}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">CBU / CVU</span>
-                  <span className="font-mono font-semibold text-auria-ink tabular-nums">
-                    {recipientPreview.cbu}
-                  </span>
-                </div>
-              </div>
-            )}
+            <p className="text-xs text-auria-muted">
+              Se acredita en la cuenta Auria Wallet asociada al correo indicado,
+              sin comisión.
+            </p>
           </div>
 
           <div className="space-y-2.5 border-t border-auria-border/70 pt-5">
@@ -678,11 +543,9 @@ export function SendMoneyPage() {
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold text-auria-muted">
-                Comisión (1%)
-              </span>
-              <span className="font-semibold text-auria-ink">
-                {formattedCommission}
+              <span className="font-semibold text-auria-muted">Comisión</span>
+              <span className="font-semibold text-auria-forest">
+                {formattedCommission} (Sin cargo)
               </span>
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-auria-border/70 pt-2.5">

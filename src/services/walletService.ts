@@ -20,6 +20,25 @@ export interface GetExchangeRateParams {
   to: CurrencyCode;
 }
 
+export interface DepositTransactionRequest {
+  currency: CurrencyCode;
+  amount: string | number;
+}
+
+export interface TransferTransactionRequest {
+  currency: CurrencyCode;
+  amount: string | number;
+  recipientEmail: string;
+}
+
+function formatDecimalAmount(amount: string | number): string {
+  const numeric = typeof amount === "number" ? amount : Number(amount.trim());
+  if (!Number.isFinite(numeric)) {
+    return String(amount).trim().replace(",", ".");
+  }
+  return numeric.toFixed(2);
+}
+
 function extractTransactions(
   payload: TransactionsResponse | TransactionItem[],
 ): TransactionItem[] {
@@ -69,6 +88,35 @@ export const walletService = {
 
     return apiClient.get<ExchangeRateResponse>(
       `/api/exchange-rates?${searchParams.toString()}`,
+    );
+  },
+
+  deposit(
+    payload: DepositTransactionRequest,
+    idempotencyKey = createIdempotencyKey(),
+  ): Promise<TransactionMutationResponse> {
+    return apiClient.post<TransactionMutationResponse>(
+      "/api/transactions/deposit",
+      {
+        currency: payload.currency,
+        amount: formatDecimalAmount(payload.amount),
+      },
+      { idempotencyKey },
+    );
+  },
+
+  transfer(
+    payload: TransferTransactionRequest,
+    idempotencyKey = createIdempotencyKey(),
+  ): Promise<TransactionMutationResponse> {
+    return apiClient.post<TransactionMutationResponse>(
+      "/api/transactions/transfer",
+      {
+        currency: payload.currency,
+        amount: formatDecimalAmount(payload.amount),
+        recipientEmail: payload.recipientEmail.trim().toLowerCase(),
+      },
+      { idempotencyKey },
     );
   },
 

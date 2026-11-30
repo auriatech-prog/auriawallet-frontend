@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button, Card } from "@/components/ui";
 import { formatCurrencyAmount, isSupportedCurrency } from "@/config/currencies";
+import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/services/apiClient";
 import { walletService } from "@/services/walletService";
 import type { CurrencyCode, TransactionItem } from "@/types/wallet";
@@ -40,17 +41,125 @@ function resolveItemCurrency(item: TransactionItem): CurrencyCode {
 }
 
 function resolveItemAmount(item: TransactionItem): number {
-  const rawCandidate =
-    item.amount ?? item.amountCredited ?? item.amountDebited ?? 0;
-  const parsed = Number(rawCandidate);
-  return Number.isFinite(parsed) ? Math.abs(parsed) : 0;
+  const rawRecord = item as TransactionItem & Record<string, unknown>;
+  const candidates = [
+    rawRecord.amount,
+    rawRecord.value,
+    rawRecord.sentAmount,
+    rawRecord.transferAmount,
+    rawRecord.amountDebited,
+    rawRecord.debitAmount,
+    rawRecord.amountCredited,
+    rawRecord.creditAmount,
+    rawRecord.netAmount,
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === "") {
+      continue;
+    }
+    const parsed = Number(candidate);
+    if (Number.isFinite(parsed) && parsed !== 0) {
+      return Math.abs(parsed);
+    }
+  }
+
+  return 0;
+}
+
+function isTransferCredit(
+  item: TransactionItem,
+  currentUserEmail?: string,
+): boolean {
+  const rawRecord = item as TransactionItem & Record<string, unknown>;
+  const direction =
+    typeof rawRecord.direction === "string"
+      ? rawRecord.direction.toLowerCase()
+      : "";
+
+  if (
+    direction.includes("credit") ||
+    direction.includes("in") ||
+    direction.includes("recep") ||
+    direction.includes("incoming")
+  ) {
+    return true;
+  }
+
+  if (
+    direction.includes("debit") ||
+    direction.includes("out") ||
+    direction.includes("send") ||
+    direction.includes("outgoing")
+  ) {
+    return false;
+  }
+
+  const creditedVal = Number(
+    rawRecord.amountCredited ?? rawRecord.creditAmount ?? 0,
+  );
+  const debitedVal = Number(
+    rawRecord.amountDebited ?? rawRecord.debitAmount ?? 0,
+  );
+
+  if (creditedVal > 0 && debitedVal <= 0) {
+    return true;
+  }
+  if (debitedVal > 0 && creditedVal <= 0) {
+    return false;
+  }
+
+  const normalizedUserEmail = currentUserEmail?.trim().toLowerCase();
+  const recipientCandidates = [
+    rawRecord.recipientEmail,
+    rawRecord.toEmail,
+    rawRecord.receiverEmail,
+    rawRecord.destinationEmail,
+  ]
+    .filter((val): val is string => typeof val === "string")
+    .map((val) => val.trim().toLowerCase());
+
+  const senderCandidates = [
+    rawRecord.senderEmail,
+    rawRecord.fromEmail,
+    rawRecord.originEmail,
+  ]
+    .filter((val): val is string => typeof val === "string")
+    .map((val) => val.trim().toLowerCase());
+
+  if (normalizedUserEmail) {
+    if (recipientCandidates.includes(normalizedUserEmail)) {
+      return true;
+    }
+    if (senderCandidates.includes(normalizedUserEmail)) {
+      return false;
+    }
+  }
+
+  if (senderCandidates.length > 0 && recipientCandidates.length === 0) {
+    return true;
+  }
+
+  return false;
 }
 
 function getTransactionTitle(
   item: TransactionItem,
   currency: CurrencyCode,
+  currentUserEmail?: string,
 ): string {
   const normalizedType = item.type?.toLowerCase() ?? "";
+
+  if (normalizedType === "deposit") {
+    return `Ingreso · ${currency}`;
+  }
+
+  if (normalizedType === "transfer") {
+    const label = isTransferCredit(item, currentUserEmail)
+      ? "Recibido"
+      : "Envío";
+    return `${label} · ${currency}`;
+  }
 
   if (normalizedType === "buy") {
     return `Compra · ${currency}`;
@@ -84,6 +193,7 @@ function formatTransactionDate(dateString?: string): string {
 }
 
 export function TransactionHistorySection() {
+  const { user } = useAuth();
   const [transactions, setTransactions] = useState<TransactionItem[] | null>(
     null,
   );
@@ -203,7 +313,7 @@ export function TransactionHistorySection() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-auria-ink">
-                    {getTransactionTitle(item, currency)}
+                    {getTransactionTitle(item, currency, user?.email)}
                   </p>
                   {formattedDate && (
                     <p className="text-xs text-auria-muted">{formattedDate}</p>

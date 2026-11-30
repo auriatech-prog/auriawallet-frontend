@@ -12,6 +12,7 @@ interface ConfirmationState {
   currency?: CurrencyCode;
   targetCurrency?: CurrencyCode;
   amount?: number;
+  decimalAmount?: string;
   commission?: number;
   totalDebit?: number;
   convertedAmount?: number;
@@ -20,12 +21,20 @@ interface ConfirmationState {
   feeRate?: number;
   rate?: number;
   recipient?: string;
+  recipientEmail?: string;
   recipientName?: string;
   recipientAlias?: string;
   note?: string;
 }
 
 const DEFAULT_FEE_RATE = 0.01;
+
+function toDecimalString(amount: number, explicitDecimal?: string): string {
+  if (explicitDecimal && explicitDecimal.trim()) {
+    return explicitDecimal.trim().replace(",", ".");
+  }
+  return amount.toFixed(2);
+}
 
 function getConfirmationErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
@@ -98,6 +107,7 @@ export function TransactionConfirmationPage() {
   const targetCurrency: CurrencyCode = state?.targetCurrency ?? "EUR";
   const amount =
     typeof state?.amount === "number" && state.amount > 0 ? state.amount : 100;
+  const decimalAmount = toDecimalString(amount, state?.decimalAmount);
   const rate =
     typeof state?.rate === "number" && state.rate > 0
       ? state.rate
@@ -121,7 +131,7 @@ export function TransactionConfirmationPage() {
   const feeRate =
     typeof state?.feeRate === "number"
       ? state.feeRate
-      : isAdd
+      : isAdd || isSend
         ? 0
         : DEFAULT_FEE_RATE;
 
@@ -129,12 +139,13 @@ export function TransactionConfirmationPage() {
     if (typeof passedFeeAmount === "number") {
       return passedFeeAmount;
     }
-    if (isAdd) return 0;
+    if (isAdd || isSend) return 0;
     const base = isConversion ? grossConvertedAmount : amount;
     return Number((base * feeRate).toFixed(2));
   }, [
     passedFeeAmount,
     isAdd,
+    isSend,
     isConversion,
     grossConvertedAmount,
     amount,
@@ -145,7 +156,7 @@ export function TransactionConfirmationPage() {
     typeof passedTotalDebit === "number"
       ? passedTotalDebit
       : isSend
-        ? Number((amount + feeAmount).toFixed(2))
+        ? amount
         : amount;
 
   const finalReceivedAmount = isConversion
@@ -201,7 +212,11 @@ export function TransactionConfirmationPage() {
     ? formattedTotalDebitAmount
     : formattedFinalAmount;
 
-  const recipientDisplay = state?.recipientName || state?.recipient;
+  const recipientEmail = (state?.recipientEmail || state?.recipient || "")
+    .trim()
+    .toLowerCase();
+  const recipientDisplay =
+    state?.recipientName || recipientEmail || state?.recipient;
 
   const handleConfirm = async () => {
     if (isSubmitting) return;
@@ -219,7 +234,7 @@ export function TransactionConfirmationPage() {
           {
             fromCurrency: currency,
             toCurrency: targetCurrency,
-            amount: amount.toFixed(2),
+            amount: decimalAmount,
           },
           idempotencyKey,
         );
@@ -242,11 +257,54 @@ export function TransactionConfirmationPage() {
         ) {
           resolvedDebited = Number(result.amountDebited);
         }
-      } else if (isAdd || isBuy) {
+      } else if (isAdd) {
+        const result = await walletService.deposit(
+          {
+            currency,
+            amount: decimalAmount,
+          },
+          idempotencyKey,
+        );
+        transactionId = result.transactionId;
+        if (
+          result.amountCredited &&
+          Number.isFinite(Number(result.amountCredited))
+        ) {
+          resolvedCredited = Number(result.amountCredited);
+        } else {
+          resolvedCredited = amount;
+        }
+      } else if (isSend) {
+        if (!recipientEmail) {
+          setIsSubmitting(false);
+          setSubmitError(
+            "Falta el email del destinatario para completar la transferencia.",
+          );
+          return;
+        }
+
+        const result = await walletService.transfer(
+          {
+            currency,
+            amount: decimalAmount,
+            recipientEmail,
+          },
+          idempotencyKey,
+        );
+        transactionId = result.transactionId;
+        if (
+          result.amountDebited &&
+          Number.isFinite(Number(result.amountDebited))
+        ) {
+          resolvedDebited = Number(result.amountDebited);
+        } else {
+          resolvedDebited = amount;
+        }
+      } else if (isBuy) {
         if (currency !== "USD" && currency !== "EUR") {
           setIsSubmitting(false);
           setSubmitError(
-            "Para comprar o añadir saldo desde el backend seleccioná USD o EUR.",
+            "Para comprar moneda desde el backend seleccioná USD o EUR.",
           );
           return;
         }
@@ -254,7 +312,7 @@ export function TransactionConfirmationPage() {
         const result = await walletService.buyCurrency(
           {
             currency,
-            amount: amount.toFixed(2),
+            amount: decimalAmount,
           },
           idempotencyKey,
         );
@@ -277,11 +335,11 @@ export function TransactionConfirmationPage() {
         ) {
           resolvedDebited = Number(result.amountDebited);
         }
-      } else if (isSend || isSell) {
+      } else if (isSell) {
         if (currency !== "USD" && currency !== "EUR") {
           setIsSubmitting(false);
           setSubmitError(
-            "Para vender o enviar saldo desde el backend seleccioná USD o EUR.",
+            "Para vender moneda desde el backend seleccioná USD o EUR.",
           );
           return;
         }
@@ -289,7 +347,7 @@ export function TransactionConfirmationPage() {
         const result = await walletService.sellCurrency(
           {
             currency,
-            amount: amount.toFixed(2),
+            amount: decimalAmount,
           },
           idempotencyKey,
         );
@@ -323,12 +381,13 @@ export function TransactionConfirmationPage() {
           targetCurrency,
           amount,
           commission: isSend || isAdd ? feeAmount : undefined,
-          totalDebit: isSend ? totalDebitAmount : resolvedDebited,
+          totalDebit: isSend ? resolvedDebited : resolvedDebited,
           convertedAmount: isConversion ? resolvedCredited : amount,
           feeAmount,
           feeRate,
           rate: resolvedRate,
-          recipient: state?.recipient,
+          recipient: recipientEmail || state?.recipient,
+          recipientEmail: recipientEmail || undefined,
           recipientName: state?.recipientName,
           recipientAlias: state?.recipientAlias,
           note: state?.note,
@@ -417,7 +476,9 @@ export function TransactionConfirmationPage() {
               Comisión ({(feeRate * 100).toFixed(0)}%)
             </dt>
             <dd className="font-semibold text-auria-ink">
-              {isAdd && feeAmount === 0 ? "Sin cargo" : formattedFeeAmount}
+              {(isAdd || isSend) && feeAmount === 0
+                ? "Sin cargo"
+                : formattedFeeAmount}
             </dd>
           </div>
 
@@ -511,7 +572,9 @@ export function TransactionConfirmationPage() {
               Comisión ({(feeRate * 100).toFixed(0)}%)
             </dt>
             <dd className="font-semibold text-auria-ink">
-              {isAdd && feeAmount === 0 ? "Sin cargo" : formattedFeeAmount}
+              {(isAdd || isSend) && feeAmount === 0
+                ? "Sin cargo"
+                : formattedFeeAmount}
             </dd>
           </div>
 

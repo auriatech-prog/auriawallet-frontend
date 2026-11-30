@@ -5,7 +5,8 @@ import { formatCurrencyAmount } from "@/config/currencies";
 import type { CurrencyCode } from "@/types/wallet";
 
 interface SuccessState {
-  operationType?: "convert" | "send" | "add" | string;
+  transactionId?: string;
+  operationType?: "convert" | "send" | "add" | "buy" | "sell" | string;
   title?: string;
   currency?: CurrencyCode;
   targetCurrency?: CurrencyCode;
@@ -15,6 +16,7 @@ interface SuccessState {
   feeAmount?: number;
   rate?: number;
   recipient?: string;
+  recipientEmail?: string;
   recipientName?: string;
   recipientAlias?: string;
   note?: string;
@@ -30,10 +32,22 @@ export function TransactionSuccessPage() {
   const operationType = state?.operationType ?? "convert";
   const isSend = operationType === "send";
   const isAdd = operationType === "add";
+  const isBuy = operationType === "buy";
+  const isSell = operationType === "sell";
   const isConversion = operationType === "convert";
+
   const title =
     state?.title ??
-    (isSend ? "Enviar dinero" : isAdd ? "Añadir dinero" : "Convertir dinero");
+    (isSend
+      ? "Enviar dinero"
+      : isAdd
+        ? "Añadir dinero"
+        : isBuy
+          ? "Comprar moneda"
+          : isSell
+            ? "Vender moneda"
+            : "Convertir dinero");
+
   const currency: CurrencyCode = state?.currency ?? (isSend ? "ARS" : "USD");
   const targetCurrency: CurrencyCode = state?.targetCurrency ?? "EUR";
   const amount =
@@ -50,7 +64,7 @@ export function TransactionSuccessPage() {
   const totalDebitAmount = isSend
     ? typeof state?.totalDebit === "number" && state.totalDebit >= 0
       ? state.totalDebit
-      : Number((amount + feeAmount).toFixed(2))
+      : amount
     : amount;
 
   const resultCurrency = isConversion ? targetCurrency : currency;
@@ -81,9 +95,11 @@ export function TransactionSuccessPage() {
     ? formattedTotalDebitAmount
     : formattedFinalAmount;
 
-  const recipientDisplay = state?.recipientName || state?.recipient;
+  const recipientDisplay =
+    state?.recipientName || state?.recipientEmail || state?.recipient;
 
   const operationPayload = {
+    transactionId: state?.transactionId,
     operationType,
     title,
     currency,
@@ -93,7 +109,8 @@ export function TransactionSuccessPage() {
     convertedAmount,
     feeAmount,
     rate: state?.rate,
-    recipient: state?.recipient,
+    recipient: state?.recipientEmail || state?.recipient,
+    recipientEmail: state?.recipientEmail,
     recipientName: state?.recipientName,
     recipientAlias: state?.recipientAlias,
     note: state?.note,
@@ -158,7 +175,9 @@ export function TransactionSuccessPage() {
           <div className="flex items-center justify-between gap-3 py-3.5">
             <dt className="text-auria-muted">Comisión</dt>
             <dd className="font-semibold text-auria-ink">
-              {isAdd && feeAmount === 0 ? "Sin cargo" : formattedFeeAmount}
+              {(isAdd || isSend) && feeAmount === 0
+                ? "Sin cargo"
+                : formattedFeeAmount}
             </dd>
           </div>
 
@@ -257,7 +276,9 @@ export function TransactionSuccessPage() {
           <div className="flex items-center justify-between gap-3 py-3.5">
             <dt className="text-auria-muted">Comisión</dt>
             <dd className="font-semibold text-auria-ink">
-              {isAdd && feeAmount === 0 ? "Sin cargo" : formattedFeeAmount}
+              {(isAdd || isSend) && feeAmount === 0
+                ? "Sin cargo"
+                : formattedFeeAmount}
             </dd>
           </div>
 
