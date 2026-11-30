@@ -2,10 +2,12 @@ import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Button, Card } from "@/components/ui";
 import { formatCurrencyAmount } from "@/config/currencies";
+import { ApiError, createIdempotencyKey } from "@/services/apiClient";
+import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 interface ConfirmationState {
-  operationType?: "convert" | "send" | "add" | string;
+  operationType?: "convert" | "send" | "add" | "buy" | "sell" | string;
   title?: string;
   currency?: CurrencyCode;
   targetCurrency?: CurrencyCode;
@@ -25,20 +27,73 @@ interface ConfirmationState {
 
 const DEFAULT_FEE_RATE = 0.01;
 
+function getConfirmationErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "No pudimos conectar con el servidor. Revisá tu conexión e intentá nuevamente.";
+  }
+
+  if (error.status === 0) {
+    return "No pudimos conectar con el servidor. Revisá tu conexión e intentá nuevamente.";
+  }
+
+  if (error.status === 401) {
+    return "Tu sesión venció o no es válida. Volvé a iniciar sesión.";
+  }
+
+  if (error.status === 409) {
+    return (
+      error.message ||
+      "Ya existe una solicitud con este identificador o datos en conflicto."
+    );
+  }
+
+  if (error.status === 422) {
+    return (
+      error.message ||
+      "Saldo insuficiente o importe inválido para completar la operación."
+    );
+  }
+
+  if (error.status === 503) {
+    return (
+      error.message ||
+      "La cotización o el servicio de operaciones no está disponible en este momento."
+    );
+  }
+
+  return (
+    error.message || "No pudimos procesar la operación. Intentá nuevamente."
+  );
+}
+
 export function TransactionConfirmationPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state as ConfirmationState | null) ?? null;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [idempotencyKey] = useState<string>(() => createIdempotencyKey());
 
   const operationType = state?.operationType ?? "convert";
   const isSend = operationType === "send";
   const isAdd = operationType === "add";
+  const isBuy = operationType === "buy";
+  const isSell = operationType === "sell";
   const isConversion = operationType === "convert";
+
   const title =
     state?.title ??
-    (isSend ? "Enviar dinero" : isAdd ? "Añadir dinero" : "Convertir dinero");
+    (isSend
+      ? "Enviar dinero"
+      : isAdd
+        ? "Añadir dinero"
+        : isBuy
+          ? "Comprar moneda"
+          : isSell
+            ? "Vender moneda"
+            : "Convertir dinero");
+
   const currency: CurrencyCode = state?.currency ?? (isSend ? "ARS" : "USD");
   const targetCurrency: CurrencyCode = state?.targetCurrency ?? "EUR";
   const amount =
@@ -148,28 +203,141 @@ export function TransactionConfirmationPage() {
 
   const recipientDisplay = state?.recipientName || state?.recipient;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-    navigate("/transactions/success", {
-      state: {
-        operationType,
-        title,
-        currency,
-        targetCurrency,
-        amount,
-        commission: isSend || isAdd ? feeAmount : undefined,
-        totalDebit: isSend ? totalDebitAmount : amount,
-        convertedAmount: isConversion ? finalReceivedAmount : amount,
-        feeAmount,
-        feeRate,
-        rate,
-        recipient: state?.recipient,
-        recipientName: state?.recipientName,
-        recipientAlias: state?.recipientAlias,
-        note: state?.note,
-      },
-    });
+    setSubmitError(null);
+
+    try {
+      let transactionId: string | undefined;
+      let resolvedRate = rate;
+      let resolvedCredited = finalReceivedAmount;
+      let resolvedDebited = totalDebitAmount;
+
+      if (isConversion) {
+        const result = await walletService.convertCurrency(
+          {
+            fromCurrency: currency,
+            toCurrency: targetCurrency,
+            amount: amount.toFixed(2),
+          },
+          idempotencyKey,
+        );
+        transactionId = result.transactionId;
+        if (
+          result.exchangeRate &&
+          Number.isFinite(Number(result.exchangeRate))
+        ) {
+          resolvedRate = Number(result.exchangeRate);
+        }
+        if (
+          result.amountCredited &&
+          Number.isFinite(Number(result.amountCredited))
+        ) {
+          resolvedCredited = Number(result.amountCredited);
+        }
+        if (
+          result.amountDebited &&
+          Number.isFinite(Number(result.amountDebited))
+        ) {
+          resolvedDebited = Number(result.amountDebited);
+        }
+      } else if (isAdd || isBuy) {
+        if (currency !== "USD" && currency !== "EUR") {
+          setIsSubmitting(false);
+          setSubmitError(
+            "Para comprar o añadir saldo desde el backend seleccioná USD o EUR.",
+          );
+          return;
+        }
+
+        const result = await walletService.buyCurrency(
+          {
+            currency,
+            amount: amount.toFixed(2),
+          },
+          idempotencyKey,
+        );
+        transactionId = result.transactionId;
+        if (
+          result.exchangeRate &&
+          Number.isFinite(Number(result.exchangeRate))
+        ) {
+          resolvedRate = Number(result.exchangeRate);
+        }
+        if (
+          result.amountCredited &&
+          Number.isFinite(Number(result.amountCredited))
+        ) {
+          resolvedCredited = Number(result.amountCredited);
+        }
+        if (
+          result.amountDebited &&
+          Number.isFinite(Number(result.amountDebited))
+        ) {
+          resolvedDebited = Number(result.amountDebited);
+        }
+      } else if (isSend || isSell) {
+        if (currency !== "USD" && currency !== "EUR") {
+          setIsSubmitting(false);
+          setSubmitError(
+            "Para vender o enviar saldo desde el backend seleccioná USD o EUR.",
+          );
+          return;
+        }
+
+        const result = await walletService.sellCurrency(
+          {
+            currency,
+            amount: amount.toFixed(2),
+          },
+          idempotencyKey,
+        );
+        transactionId = result.transactionId;
+        if (
+          result.exchangeRate &&
+          Number.isFinite(Number(result.exchangeRate))
+        ) {
+          resolvedRate = Number(result.exchangeRate);
+        }
+        if (
+          result.amountCredited &&
+          Number.isFinite(Number(result.amountCredited))
+        ) {
+          resolvedCredited = Number(result.amountCredited);
+        }
+        if (
+          result.amountDebited &&
+          Number.isFinite(Number(result.amountDebited))
+        ) {
+          resolvedDebited = Number(result.amountDebited);
+        }
+      }
+
+      navigate("/transactions/success", {
+        state: {
+          transactionId,
+          operationType,
+          title,
+          currency,
+          targetCurrency,
+          amount,
+          commission: isSend || isAdd ? feeAmount : undefined,
+          totalDebit: isSend ? totalDebitAmount : resolvedDebited,
+          convertedAmount: isConversion ? resolvedCredited : amount,
+          feeAmount,
+          feeRate,
+          rate: resolvedRate,
+          recipient: state?.recipient,
+          recipientName: state?.recipientName,
+          recipientAlias: state?.recipientAlias,
+          note: state?.note,
+        },
+      });
+    } catch (error) {
+      setIsSubmitting(false);
+      setSubmitError(getConfirmationErrorMessage(error));
+    }
   };
 
   return (
@@ -263,11 +431,22 @@ export function TransactionConfirmationPage() {
           </div>
         </dl>
 
-        <div className="space-y-3 pt-4">
+        {submitError && (
+          <p
+            role="alert"
+            aria-live="polite"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700"
+          >
+            {submitError}
+          </p>
+        )}
+
+        <div className="space-y-3 pt-2">
           <Button
             type="button"
-            onClick={handleConfirm}
+            onClick={() => void handleConfirm()}
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             className="min-h-14 w-full rounded-full text-[17px] font-semibold"
           >
             {isSubmitting ? "Procesando..." : confirmButtonLabel}
@@ -276,7 +455,8 @@ export function TransactionConfirmationPage() {
           <button
             type="button"
             onClick={() => navigate(backTarget)}
-            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-transparent text-base font-semibold text-auria-ink transition hover:bg-auria-card"
+            disabled={isSubmitting}
+            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-transparent text-base font-semibold text-auria-ink transition hover:bg-auria-card disabled:pointer-events-none disabled:opacity-50"
           >
             Modificar datos
           </button>
@@ -345,11 +525,22 @@ export function TransactionConfirmationPage() {
           </div>
         </dl>
 
+        {submitError && (
+          <p
+            role="alert"
+            aria-live="polite"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+          >
+            {submitError}
+          </p>
+        )}
+
         <div className="space-y-3 pt-1">
           <Button
             type="button"
-            onClick={handleConfirm}
+            onClick={() => void handleConfirm()}
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             className="min-h-14 w-full rounded-full text-base font-semibold"
           >
             {isSubmitting ? "Procesando..." : confirmButtonLabel}
@@ -358,7 +549,8 @@ export function TransactionConfirmationPage() {
           <button
             type="button"
             onClick={() => navigate(backTarget)}
-            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-white text-base font-semibold text-auria-ink transition hover:bg-auria-cream"
+            disabled={isSubmitting}
+            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-white text-base font-semibold text-auria-ink transition hover:bg-auria-cream disabled:pointer-events-none disabled:opacity-50"
           >
             Modificar datos
           </button>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
@@ -6,9 +6,17 @@ import {
   formatCurrencyAmount,
 } from "@/config/currencies";
 import { useAuth } from "@/hooks/useAuth";
+import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 const CURRENCY_LIST: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
+const LIMITS_STORAGE_KEY = "auria_wallet_operation_limits";
+
+const DEFAULT_OPERATION_LIMITS: Record<CurrencyCode, number> = {
+  ARS: 2500000,
+  USD: 5000,
+  EUR: 4500,
+};
 
 const DEPOSIT_METHODS = [
   {
@@ -29,17 +37,22 @@ const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   EUR: [50, 100, 250, 500],
 };
 
-const TARGET_ACCOUNT_META: Record<
-  CurrencyCode,
-  { label: string; sampleBalance: number }
-> = {
-  ARS: { label: "Cuenta Pesos", sampleBalance: 1420000 },
-  USD: { label: "Cuenta Dólares", sampleBalance: 350 },
-  EUR: { label: "Cuenta Euros", sampleBalance: 120 },
-};
-
 const SIMULATED_CVU = "0000003100084920194821";
 const SIMULATED_DEPOSIT_CODE = "AUR-8492-5104";
+
+function getStoredLimit(currency: CurrencyCode): number {
+  try {
+    const raw = localStorage.getItem(LIMITS_STORAGE_KEY);
+    if (!raw) return DEFAULT_OPERATION_LIMITS[currency];
+    const parsed = JSON.parse(raw) as Partial<Record<CurrencyCode, number>>;
+    const val = parsed[currency];
+    return typeof val === "number" && Number.isFinite(val) && val > 0
+      ? val
+      : DEFAULT_OPERATION_LIMITS[currency];
+  } catch {
+    return DEFAULT_OPERATION_LIMITS[currency];
+  }
+}
 
 function buildUserAlias(name?: string): string {
   const normalized = (name ?? "usuario")
@@ -138,9 +151,46 @@ export function AddMoneyPage() {
   const [method, setMethod] = useState<string>(DEPOSIT_METHODS[0].value);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [balances, setBalances] = useState<Record<CurrencyCode, number>>({
+    ARS: 0,
+    USD: 0,
+    EUR: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    walletService
+      .getBalances()
+      .then((res) => {
+        if (!active) return;
+        const nextBalances: Record<CurrencyCode, number> = {
+          ARS: 0,
+          USD: 0,
+          EUR: 0,
+        };
+        for (const item of res.balances ?? []) {
+          const parsed = Number(item.amount);
+          if (
+            Number.isFinite(parsed) &&
+            CURRENCY_LIST.includes(item.currency)
+          ) {
+            nextBalances[item.currency] = parsed;
+          }
+        }
+        setBalances(nextBalances);
+      })
+      .catch(() => {
+        // Mantiene 0 si no hay conexión o el endpoint falla
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const numericAmount = Number(amount);
   const isValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
+  const maxOperationLimit = getStoredLimit(currency);
   const selectedMethodMeta =
     DEPOSIT_METHODS.find((item) => item.value === method) ?? DEPOSIT_METHODS[0];
   const quickAmounts = QUICK_AMOUNTS_BY_CURRENCY[currency];
@@ -182,6 +232,13 @@ export function AddMoneyPage() {
       return;
     }
 
+    if (numericAmount > maxOperationLimit) {
+      setError(
+        `El monto supera tu límite por operación en ${currency} (${formatCurrencyAmount(maxOperationLimit, currency)}).`,
+      );
+      return;
+    }
+
     setError(null);
     navigate("/transactions/confirmation", {
       state: {
@@ -199,7 +256,6 @@ export function AddMoneyPage() {
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-110 space-y-5 pb-4 lg:max-w-4xl lg:space-y-6 lg:pb-4">
-      {/* Header mobile (< lg): flecha izquierda + título centrado */}
       <header className="relative flex items-center lg:hidden">
         <Link
           to="/operations"
@@ -213,7 +269,6 @@ export function AddMoneyPage() {
         </h1>
       </header>
 
-      {/* Header desktop (lg:) */}
       <header className="hidden items-center justify-between gap-3 lg:flex lg:pt-1">
         <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[30px] lg:leading-tight">
           Añadir dinero
@@ -227,9 +282,7 @@ export function AddMoneyPage() {
       </header>
 
       <form onSubmit={handleSubmit} noValidate className="min-w-0">
-        {/* --- VISTA MOBILE (< lg): 1. Cuenta destino -> 2. Medio de ingreso -> 3. Monto y sin cargo --- */}
         <div className="min-w-0 space-y-5 lg:hidden">
-          {/* Paso 1: Elegir cuenta donde se acredita el dinero */}
           <section aria-label="Cuenta destino" className="space-y-2">
             <span className="block text-base font-bold text-auria-ink">
               A tu cuenta
@@ -238,7 +291,6 @@ export function AddMoneyPage() {
             <div className="grid grid-cols-3 gap-2">
               {CURRENCY_LIST.map((code) => {
                 const selected = currency === code;
-                const meta = TARGET_ACCOUNT_META[code];
 
                 return (
                   <button
@@ -260,7 +312,7 @@ export function AddMoneyPage() {
                     </div>
 
                     <p className="mt-2.5 text-xs font-extrabold leading-tight tracking-tight whitespace-nowrap tabular-nums sm:text-[13px]">
-                      {formatCurrencyAmount(meta.sampleBalance, code)}
+                      {formatCurrencyAmount(balances[code] ?? 0, code)}
                     </p>
                   </button>
                 );
@@ -268,7 +320,6 @@ export function AddMoneyPage() {
             </div>
           </section>
 
-          {/* Paso 2: Medio de ingreso y datos copiables */}
           <section
             aria-label="Medio de ingreso"
             className="min-w-0 space-y-2.5"
@@ -362,7 +413,6 @@ export function AddMoneyPage() {
             )}
           </section>
 
-          {/* Paso 3: Monto a añadir + sugerencias en una línea + sin comisión */}
           <section
             aria-label="Monto y comisión"
             className="min-w-0 space-y-2.5"
@@ -458,9 +508,7 @@ export function AddMoneyPage() {
           </div>
         </div>
 
-        {/* --- VISTA DESKTOP (lg:) CON FLUJO PROGRESIVO --- */}
         <Card className="hidden space-y-6 rounded-3xl border border-auria-border bg-auria-card p-8 shadow-2xs lg:block">
-          {/* Elegir moneda */}
           <div className="space-y-2.5">
             <p className="text-base font-bold text-auria-ink">Moneda</p>
             <div className="grid grid-cols-3 gap-3">
@@ -485,7 +533,6 @@ export function AddMoneyPage() {
             </div>
           </div>
 
-          {/* Elegir medio de ingreso y desplegar su información */}
           <div className="space-y-4 border-t border-auria-border/70 pt-5">
             <div className="space-y-2">
               <label
@@ -631,7 +678,6 @@ export function AddMoneyPage() {
             )}
           </div>
 
-          {/* Ingresar monto y sugerencias */}
           <div className="space-y-2.5 border-t border-auria-border/70 pt-5">
             <div className="[&_label]:text-base [&_label]:font-bold [&_label]:text-auria-ink">
               <Input

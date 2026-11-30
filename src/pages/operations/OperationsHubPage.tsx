@@ -252,7 +252,7 @@ export function OperationsHubPage() {
       <section aria-labelledby="operations-heading" className="lg:pt-1">
         <h1
           id="operations-heading"
-          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[26px] lg:leading-tight"
+          className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[32px] lg:leading-tight"
         >
           Operaciones
         </h1>
