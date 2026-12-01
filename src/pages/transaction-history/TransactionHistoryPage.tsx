@@ -25,11 +25,19 @@ type ResolvedTxType = Exclude<TransactionTypeFilter, "ALL">;
 interface NormalizedTransaction {
   id: string;
   title: string;
+  operationLabel: string;
   subtitle: string;
   amount: number;
   currency: CurrencyCode;
   direction: "in" | "out";
   txType: ResolvedTxType;
+  statusLabel: string;
+  fromCurrency?: CurrencyCode;
+  toCurrency?: CurrencyCode;
+  amountDebited?: number;
+  amountCredited?: number;
+  exchangeRate?: number;
+  counterparty?: string;
   timestamp: string;
   parsedDate: Date | null;
 }
@@ -98,6 +106,21 @@ function formatTransactionDate(rawDate: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(parsed);
+}
+
+function formatStatusLabel(rawStatus?: string): string {
+  if (!rawStatus) return "Completada";
+  const normalized = rawStatus.trim().toLowerCase();
+  if (normalized === "completed" || normalized === "success") {
+    return "Completada";
+  }
+  if (normalized === "pending" || normalized === "processing") {
+    return "Pendiente";
+  }
+  if (normalized === "failed" || normalized === "rejected") {
+    return "Fallida";
+  }
+  return rawStatus.trim();
 }
 
 function resolveTransactionType(rawType: string): ResolvedTxType {
@@ -248,6 +271,34 @@ function extractNumericAmount(item: Record<string, unknown>): number {
   return 0;
 }
 
+function pickFirstString(
+  item: Record<string, unknown>,
+  keys: string[],
+): string | undefined {
+  for (const key of keys) {
+    const val = item[key];
+    if (typeof val === "string" && val.trim()) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+function pickOptionalNumber(
+  item: Record<string, unknown>,
+  keys: string[],
+): number | undefined {
+  for (const key of keys) {
+    const val = item[key];
+    if (val === null || val === undefined || val === "") continue;
+    const parsed = Number(val);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
 function normalizeTransactions(
   rawResponse: unknown,
   currentUserEmail?: string,
@@ -284,59 +335,114 @@ function normalizeTransactions(
         currentUserEmail,
       );
 
-      const rawCurrency =
+      const fromCurrencyRaw =
+        typeof item.fromCurrency === "string"
+          ? item.fromCurrency.trim().toUpperCase()
+          : "";
+      const toCurrencyRaw =
+        typeof item.toCurrency === "string"
+          ? item.toCurrency.trim().toUpperCase()
+          : "";
+      const explicitCurrencyRaw =
         typeof item.currency === "string"
-          ? item.currency.toUpperCase()
-          : txType === "CONVERT" && typeof item.toCurrency === "string"
-            ? item.toCurrency.toUpperCase()
-            : txType === "SELL" && typeof item.fromCurrency === "string"
-              ? item.fromCurrency.toUpperCase()
-              : typeof item.toCurrency === "string"
-                ? item.toCurrency.toUpperCase()
-                : "ARS";
+          ? item.currency.trim().toUpperCase()
+          : "";
 
-      const currency: CurrencyCode = isCurrencyCode(rawCurrency)
-        ? rawCurrency
+      const fromCurrency = isCurrencyCode(fromCurrencyRaw)
+        ? fromCurrencyRaw
+        : undefined;
+      const toCurrency = isCurrencyCode(toCurrencyRaw)
+        ? toCurrencyRaw
+        : undefined;
+
+      const resolvedCurrencyCandidate = explicitCurrencyRaw
+        ? explicitCurrencyRaw
+        : txType === "CONVERT" && toCurrency
+          ? toCurrency
+          : txType === "SELL" && fromCurrency
+            ? fromCurrency
+            : direction === "out" && fromCurrency
+              ? fromCurrency
+              : toCurrency || fromCurrency || "ARS";
+
+      const currency: CurrencyCode = isCurrencyCode(resolvedCurrencyCandidate)
+        ? resolvedCurrencyCandidate
         : "ARS";
 
+      const amountDebited = pickOptionalNumber(item, [
+        "amountDebited",
+        "debitAmount",
+      ]);
+      const amountCredited = pickOptionalNumber(item, [
+        "amountCredited",
+        "creditAmount",
+      ]);
+      const exchangeRate = pickOptionalNumber(item, ["exchangeRate", "rate"]);
+
+      const displayAmount =
+        txType === "CONVERT" && amountCredited && amountCredited > 0
+          ? amountCredited
+          : direction === "in" && amountCredited && amountCredited > 0
+            ? amountCredited
+            : direction === "out" && amountDebited && amountDebited > 0
+              ? amountDebited
+              : Math.abs(numericAmount);
+
       const pairLabel =
-        typeof item.fromCurrency === "string" &&
-        typeof item.toCurrency === "string"
-          ? `${item.fromCurrency.toUpperCase()} → ${item.toCurrency.toUpperCase()}`
+        fromCurrency && toCurrency
+          ? `${fromCurrency} → ${toCurrency}`
           : currency;
 
-      const transferLabel = direction === "in" ? "Recibido" : "Envío";
-
-      const defaultTitleByType: Record<ResolvedTxType, string> = {
-        DEPOSIT: `Ingreso · ${currency}`,
-        TRANSFER: `${transferLabel} · ${currency}`,
-        BUY: `Compra · ${currency}`,
-        SELL: `Venta · ${currency}`,
-        CONVERT: `Conversión · ${pairLabel}`,
-      };
-
-      const title =
-        (typeof item.description === "string" && item.description.trim()) ||
-        (typeof item.title === "string" && item.title.trim()) ||
-        defaultTitleByType[txType];
-
-      const statusText =
-        typeof item.status === "string" && item.status.trim()
-          ? item.status.trim()
-          : undefined;
       const counterpartyText =
         direction === "in"
-          ? (typeof item.senderEmail === "string" && item.senderEmail.trim()) ||
-            (typeof item.counterparty === "string" &&
-              item.counterparty.trim()) ||
-            undefined
-          : (typeof item.recipientEmail === "string" &&
-              item.recipientEmail.trim()) ||
-            (typeof item.counterparty === "string" &&
-              item.counterparty.trim()) ||
-            undefined;
+          ? pickFirstString(item, [
+              "senderEmail",
+              "senderAlias",
+              "fromEmail",
+              "counterparty",
+            ])
+          : pickFirstString(item, [
+              "recipientEmail",
+              "recipientAlias",
+              "toEmail",
+              "counterparty",
+            ]);
+
+      const operationLabel =
+        txType === "DEPOSIT"
+          ? "Ingreso en billetera"
+          : txType === "TRANSFER"
+            ? direction === "in"
+              ? counterpartyText
+                ? `Recibido de ${counterpartyText}`
+                : "Dinero recibido"
+              : counterpartyText
+                ? `Enviado a ${counterpartyText}`
+                : "Envío de dinero"
+            : txType === "CONVERT"
+              ? "Conversión de moneda"
+              : txType === "SELL"
+                ? "Venta de moneda"
+                : "Compra de moneda";
+
+      const title =
+        txType === "CONVERT"
+          ? `Conversión · ${pairLabel}`
+          : `${operationLabel} · ${currency}`;
+
+      const statusLabel = formatStatusLabel(pickFirstString(item, ["status"]));
+
+      const conversionDebitHint =
+        txType === "CONVERT" &&
+        fromCurrency &&
+        amountDebited &&
+        amountDebited > 0
+          ? `Desde ${formatCurrencyAmount(amountDebited, fromCurrency)}`
+          : undefined;
+
       const subtitle =
-        [statusText, counterpartyText].filter(Boolean).join(" · ") || currency;
+        [statusLabel, conversionDebitHint].filter(Boolean).join(" · ") ||
+        currency;
 
       const timestamp =
         (typeof item.createdAt === "string" && item.createdAt) ||
@@ -358,11 +464,19 @@ function normalizeTransactions(
       return {
         id,
         title,
+        operationLabel,
         subtitle,
-        amount: Math.abs(numericAmount),
+        amount: displayAmount,
         currency,
         direction,
         txType,
+        statusLabel,
+        fromCurrency,
+        toCurrency,
+        amountDebited,
+        amountCredited,
+        exchangeRate,
+        counterparty: counterpartyText,
         timestamp,
         parsedDate,
       };
@@ -399,6 +513,10 @@ export function TransactionHistoryPage() {
   const [customDateTo, setCustomDateTo] = useState("");
   const [openDropdown, setOpenDropdown] = useState<OpenDropdown>(null);
 
+  const [selectedTransaction, setSelectedTransaction] =
+    useState<NormalizedTransaction | null>(null);
+  const [copiedTxId, setCopiedTxId] = useState(false);
+
   const [offset, setOffset] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -424,10 +542,11 @@ export function TransactionHistoryPage() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpenDropdown(null);
+        setSelectedTransaction(null);
       }
     }
 
-    if (openDropdown) {
+    if (openDropdown || selectedTransaction) {
       document.addEventListener("mousedown", handleClickOutside);
       document.addEventListener("keydown", handleEscape);
     }
@@ -436,7 +555,7 @@ export function TransactionHistoryPage() {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [openDropdown]);
+  }, [openDropdown, selectedTransaction]);
 
   const loadTransactions = useCallback(() => {
     setError(null);
@@ -475,6 +594,16 @@ export function TransactionHistoryPage() {
       isActive = false;
     };
   }, [offset, refreshTick, user?.email]);
+
+  const handleCopyTransactionId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedTxId(true);
+      window.setTimeout(() => setCopiedTxId(false), 2000);
+    } catch {
+      // Ignora silenciosamente si el navegador bloquea el portapapeles
+    }
+  };
 
   const hasActiveFilters =
     selectedType !== "ALL" ||
@@ -524,7 +653,12 @@ export function TransactionHistoryPage() {
         return false;
       }
 
-      if (selectedCurrency !== "ALL" && item.currency !== selectedCurrency) {
+      if (
+        selectedCurrency !== "ALL" &&
+        item.currency !== selectedCurrency &&
+        item.fromCurrency !== selectedCurrency &&
+        item.toCurrency !== selectedCurrency
+      ) {
         return false;
       }
 
@@ -869,43 +1003,57 @@ export function TransactionHistoryPage() {
                 const isIncoming = tx.direction === "in";
 
                 return (
-                  <li
-                    key={tx.id}
-                    className="flex items-center justify-between gap-3 py-3.5 lg:gap-4 lg:py-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-3 lg:gap-4">
-                      <span
-                        aria-hidden="true"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-auria-lime/35 text-sm font-bold text-auria-forest lg:h-11 lg:w-11 lg:text-base"
-                      >
-                        {tx.txType === "CONVERT" ? "⇄" : isIncoming ? "↓" : "↑"}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-auria-ink lg:text-base">
-                          {tx.title}
+                  <li key={tx.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopiedTxId(false);
+                        setSelectedTransaction(tx);
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-1.5 py-3.5 text-left transition hover:bg-auria-card/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:gap-4 lg:px-2 lg:py-4"
+                    >
+                      <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-auria-lime/35 text-sm font-bold text-auria-forest lg:h-11 lg:w-11 lg:text-base"
+                        >
+                          {tx.txType === "CONVERT"
+                            ? "⇄"
+                            : isIncoming
+                              ? "↓"
+                              : "↑"}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-auria-ink lg:text-base">
+                            {tx.title}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-auria-muted">
+                            {tx.subtitle}
+                            {tx.timestamp
+                              ? ` · ${formatTransactionDate(tx.timestamp)}`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <p
+                          className={`text-sm font-bold whitespace-nowrap tabular-nums lg:text-base ${
+                            isIncoming ? "text-auria-forest" : "text-auria-ink"
+                          }`}
+                        >
+                          {tx.txType === "CONVERT"
+                            ? ""
+                            : isIncoming
+                              ? "+"
+                              : "-"}
+                          {formatCurrencyAmount(tx.amount, tx.currency)}
                         </p>
-                        <p className="mt-0.5 truncate text-xs text-auria-muted">
-                          {tx.subtitle}
-                          {tx.timestamp
-                            ? ` · ${formatTransactionDate(tx.timestamp)}`
-                            : ""}
+                        <p className="text-xs font-medium text-auria-muted">
+                          {tx.currency}
                         </p>
                       </div>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={`text-sm font-bold whitespace-nowrap tabular-nums lg:text-base ${
-                          isIncoming ? "text-auria-forest" : "text-auria-ink"
-                        }`}
-                      >
-                        {tx.txType === "CONVERT" ? "" : isIncoming ? "+" : "-"}
-                        {formatCurrencyAmount(tx.amount, tx.currency)}
-                      </p>
-                      <p className="text-xs font-medium text-auria-muted">
-                        {tx.currency}
-                      </p>
-                    </div>
+                    </button>
                   </li>
                 );
               })}
@@ -946,6 +1094,173 @@ export function TransactionHistoryPage() {
           </div>
         )}
       </section>
+
+      {selectedTransaction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="transaction-summary-title"
+          onClick={() => setSelectedTransaction(null)}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md space-y-5 rounded-3xl border border-auria-border bg-auria-card p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-block rounded-full bg-auria-lime-soft px-3 py-1 text-xs font-bold text-auria-forest">
+                  {selectedTransaction.statusLabel}
+                </span>
+                <h2
+                  id="transaction-summary-title"
+                  className="font-display mt-2 text-xl font-bold text-auria-ink"
+                >
+                  Resumen del movimiento
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Cerrar resumen"
+                onClick={() => setSelectedTransaction(null)}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-auria-border text-sm font-bold text-auria-ink transition hover:bg-auria-cream"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-auria-lime-soft/60 px-4 py-4 text-center">
+              <p className="text-xs font-semibold text-auria-muted">
+                {selectedTransaction.operationLabel}
+              </p>
+              <p className="mt-1 text-2xl font-extrabold text-auria-forest tabular-nums">
+                {selectedTransaction.txType === "CONVERT"
+                  ? ""
+                  : selectedTransaction.direction === "in"
+                    ? "+"
+                    : "-"}
+                {formatCurrencyAmount(
+                  selectedTransaction.amount,
+                  selectedTransaction.currency,
+                )}
+              </p>
+            </div>
+
+            <dl className="divide-y divide-auria-border/70 border-y border-auria-border/70 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="text-auria-muted">Operación</dt>
+                <dd className="font-semibold text-auria-ink">
+                  {selectedTransaction.operationLabel}
+                </dd>
+              </div>
+
+              {selectedTransaction.counterparty && (
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-auria-muted">
+                    {selectedTransaction.direction === "in" ? "De" : "Para"}
+                  </dt>
+                  <dd className="truncate font-semibold text-auria-ink">
+                    {selectedTransaction.counterparty}
+                  </dd>
+                </div>
+              )}
+
+              {selectedTransaction.txType === "CONVERT" &&
+                selectedTransaction.fromCurrency &&
+                selectedTransaction.toCurrency && (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-auria-muted">Monedas</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      {selectedTransaction.fromCurrency} →{" "}
+                      {selectedTransaction.toCurrency}
+                    </dd>
+                  </div>
+                )}
+
+              {selectedTransaction.fromCurrency &&
+                typeof selectedTransaction.amountDebited === "number" &&
+                selectedTransaction.amountDebited > 0 && (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-auria-muted">Monto debitado</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      {formatCurrencyAmount(
+                        selectedTransaction.amountDebited,
+                        selectedTransaction.fromCurrency,
+                      )}
+                    </dd>
+                  </div>
+                )}
+
+              {selectedTransaction.toCurrency &&
+                typeof selectedTransaction.amountCredited === "number" &&
+                selectedTransaction.amountCredited > 0 && (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-auria-muted">Monto acreditado</dt>
+                    <dd className="font-semibold text-auria-forest">
+                      {formatCurrencyAmount(
+                        selectedTransaction.amountCredited,
+                        selectedTransaction.toCurrency,
+                      )}
+                    </dd>
+                  </div>
+                )}
+
+              {typeof selectedTransaction.exchangeRate === "number" &&
+                selectedTransaction.exchangeRate > 0 &&
+                selectedTransaction.exchangeRate !== 1 &&
+                selectedTransaction.fromCurrency &&
+                selectedTransaction.toCurrency && (
+                  <div className="flex items-center justify-between gap-3 py-3">
+                    <dt className="text-auria-muted">Cotización aplicada</dt>
+                    <dd className="font-semibold text-auria-ink">
+                      1 {selectedTransaction.fromCurrency} ={" "}
+                      {selectedTransaction.exchangeRate >= 1
+                        ? selectedTransaction.exchangeRate.toFixed(2)
+                        : selectedTransaction.exchangeRate.toFixed(6)}{" "}
+                      {selectedTransaction.toCurrency}
+                    </dd>
+                  </div>
+                )}
+
+              {selectedTransaction.timestamp && (
+                <div className="flex items-center justify-between gap-3 py-3">
+                  <dt className="text-auria-muted">Fecha y hora</dt>
+                  <dd className="font-semibold text-auria-ink">
+                    {formatTransactionDate(selectedTransaction.timestamp)}
+                  </dd>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="shrink-0 text-auria-muted">ID de operación</dt>
+                <dd className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-mono text-xs font-semibold text-auria-ink">
+                    {selectedTransaction.id}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyTransactionId(selectedTransaction.id)
+                    }
+                    className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                  >
+                    {copiedTxId ? "¡Copiado!" : "Copiar"}
+                  </button>
+                </dd>
+              </div>
+            </dl>
+
+            <Button
+              type="button"
+              onClick={() => setSelectedTransaction(null)}
+              className="min-h-12 w-full rounded-full text-sm font-semibold"
+            >
+              Cerrar
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
