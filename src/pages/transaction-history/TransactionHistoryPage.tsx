@@ -569,7 +569,6 @@ export function TransactionHistoryPage() {
 
   return (
     <div className="mx-auto w-full max-w-110 space-y-5 lg:max-w-6xl lg:space-y-6">
-      {/* Encabezado */}
       <section aria-labelledby="transactions-page-heading" className="lg:pt-1">
         <h1
           id="transactions-page-heading"
@@ -579,13 +578,11 @@ export function TransactionHistoryPage() {
         </h1>
       </section>
 
-      {/* Barra superior de filtros desplegables */}
       <div
         ref={filtersBarRef}
         aria-label="Filtros del historial"
         className="flex flex-nowrap items-center gap-2 sm:gap-2.5 lg:flex-wrap lg:gap-3"
       >
-        {/* Filtro 1: Tipo de transacción */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -637,7 +634,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Filtro 2: Moneda */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -711,7 +707,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Filtro 3: Fecha */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -801,7 +796,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Botón rápido para limpiar si hay algún filtro aplicado */}
         {hasActiveFilters && (
           <button
             type="button"
@@ -813,7 +807,6 @@ export function TransactionHistoryPage() {
         )}
       </div>
 
-      {/* Listado completo de transacciones */}
       <section aria-label="Listado completo de transacciones">
         {isLoading ? (
           <div
@@ -883,11 +876,7 @@ export function TransactionHistoryPage() {
                     <div className="flex min-w-0 items-center gap-3 lg:gap-4">
                       <span
                         aria-hidden="true"
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold lg:h-11 lg:w-11 lg:text-base ${
-                          isIncoming
-                            ? "bg-auria-lime/35 text-auria-forest"
-                            : "bg-auria-cream text-auria-ink"
-                        }`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-auria-lime/35 text-sm font-bold text-auria-forest lg:h-11 lg:w-11 lg:text-base"
                       >
                         {tx.txType === "CONVERT" ? "⇄" : isIncoming ? "↓" : "↑"}
                       </span>

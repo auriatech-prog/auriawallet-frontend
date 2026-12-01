@@ -212,11 +212,16 @@ export function TransactionConfirmationPage() {
     ? formattedTotalDebitAmount
     : formattedFinalAmount;
 
-  const recipientEmail = (state?.recipientEmail || state?.recipient || "")
-    .trim()
-    .toLowerCase();
+  const rawRecipient = (state?.recipient || "").trim();
+  const explicitAlias = (state?.recipientAlias || "").trim();
+  const inferredAlias =
+    explicitAlias ||
+    (rawRecipient.toLowerCase().startsWith("auria.") ? rawRecipient : "");
+  const recipientEmail = !inferredAlias
+    ? (state?.recipientEmail || rawRecipient).trim().toLowerCase()
+    : "";
   const recipientDisplay =
-    state?.recipientName || recipientEmail || state?.recipient;
+    state?.recipientName || inferredAlias || recipientEmail || rawRecipient;
 
   const handleConfirm = async () => {
     if (isSubmitting) return;
@@ -275,20 +280,26 @@ export function TransactionConfirmationPage() {
           resolvedCredited = amount;
         }
       } else if (isSend) {
-        if (!recipientEmail) {
+        if (!inferredAlias && !recipientEmail) {
           setIsSubmitting(false);
           setSubmitError(
-            "Falta el email del destinatario para completar la transferencia.",
+            "Falta el email o alias del destinatario para completar la transferencia.",
           );
           return;
         }
 
         const result = await walletService.transfer(
-          {
-            currency,
-            amount: decimalAmount,
-            recipientEmail,
-          },
+          inferredAlias
+            ? {
+                currency,
+                amount: decimalAmount,
+                recipientAlias: inferredAlias,
+              }
+            : {
+                currency,
+                amount: decimalAmount,
+                recipientEmail,
+              },
           idempotencyKey,
         );
         transactionId = result.transactionId;
@@ -386,10 +397,10 @@ export function TransactionConfirmationPage() {
           feeAmount,
           feeRate,
           rate: resolvedRate,
-          recipient: recipientEmail || state?.recipient,
+          recipient: inferredAlias || recipientEmail || state?.recipient,
           recipientEmail: recipientEmail || undefined,
           recipientName: state?.recipientName,
-          recipientAlias: state?.recipientAlias,
+          recipientAlias: inferredAlias || undefined,
           note: state?.note,
         },
       });
@@ -401,7 +412,6 @@ export function TransactionConfirmationPage() {
 
   return (
     <div className="mx-auto w-full max-w-110 space-y-5 pt-1 pb-8 lg:max-w-4xl lg:space-y-6 lg:pt-0 lg:pb-4">
-      {/* Header mobile (< lg) */}
       <header className="relative flex items-center justify-center pt-1 lg:hidden">
         <Link
           to={backTarget}
@@ -415,7 +425,6 @@ export function TransactionConfirmationPage() {
         </h1>
       </header>
 
-      {/* Header desktop (lg:) */}
       <header className="hidden items-center justify-between gap-3 pt-1 lg:flex">
         <h1 className="font-display text-[28px] leading-tight font-bold tracking-tight text-auria-ink lg:text-[30px]">
           Confirmar operación
@@ -428,7 +437,6 @@ export function TransactionConfirmationPage() {
         </Link>
       </header>
 
-      {/* Diseño mobile (< lg) limpio y directo sobre el fondo */}
       <div className="space-y-5 pt-2 lg:hidden">
         <dl className="divide-y divide-auria-border/80 border-t border-b border-auria-border/80 text-base tabular-nums">
           <div className="flex items-center justify-between gap-3 py-3.5">
@@ -450,9 +458,9 @@ export function TransactionConfirmationPage() {
               <dt className="text-auria-muted">Destinatario</dt>
               <dd className="text-right font-bold text-auria-ink">
                 <span>{recipientDisplay}</span>
-                {state?.recipientAlias && (
+                {inferredAlias && recipientDisplay !== inferredAlias && (
                   <span className="block font-mono text-xs font-medium text-auria-muted">
-                    {state.recipientAlias}
+                    {inferredAlias}
                   </span>
                 )}
               </dd>
@@ -524,7 +532,6 @@ export function TransactionConfirmationPage() {
         </div>
       </div>
 
-      {/* Diseño desktop (lg:) amplio y en sintonía */}
       <Card className="hidden space-y-6 rounded-3xl border border-auria-border bg-auria-card p-8 shadow-2xs lg:block">
         <dl className="divide-y divide-auria-border/80 border-b border-auria-border/80 text-base tabular-nums">
           <div className="flex items-center justify-between gap-3 py-3.5">
@@ -546,9 +553,9 @@ export function TransactionConfirmationPage() {
               <dt className="text-auria-muted">Destinatario</dt>
               <dd className="text-right font-bold text-auria-ink">
                 <span>{recipientDisplay}</span>
-                {state?.recipientAlias && (
+                {inferredAlias && recipientDisplay !== inferredAlias && (
                   <span className="block font-mono text-xs font-medium text-auria-muted">
-                    {state.recipientAlias}
+                    {inferredAlias}
                   </span>
                 )}
               </dd>
