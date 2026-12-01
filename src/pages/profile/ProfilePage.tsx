@@ -267,7 +267,6 @@ export function ProfilePage() {
         : null,
     );
 
-  // Estado de límites de operación
   const [savedLimits, setSavedLimits] = useState<OperationLimits>(() =>
     getStoredLimits(),
   );
@@ -287,7 +286,6 @@ export function ProfilePage() {
     null,
   );
 
-  // Estado de cambio de contraseña
   const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState<ChangePasswordForm>({
     currentPassword: "",
@@ -321,7 +319,7 @@ export function ProfilePage() {
   }
 
   function handleToggleNotifications() {
-    setNotificationsEnabled(!notificationsEnabled);
+    void setNotificationsEnabled(!notificationsEnabled);
   }
 
   function handleOpenEditLimits() {
@@ -441,7 +439,6 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-110 flex-col space-y-6 pb-8 lg:max-w-none lg:space-y-7 lg:pb-10">
-      {/* Encabezado de pantalla: en mobile conserva avatar/nombre/email; en desktop solo el título */}
       <header className="space-y-4 border-b border-auria-border pb-5 lg:space-y-0 lg:border-b-0 lg:pt-1 lg:pb-0">
         <h1 className="font-display text-2xl font-bold tracking-tight text-auria-ink lg:text-[34px] lg:leading-tight">
           Mi cuenta
@@ -460,9 +457,7 @@ export function ProfilePage() {
         </div>
       </header>
 
-      {/* Vista MOBILE (< lg): sin tocar */}
       <div className="divide-y divide-auria-border border-y border-auria-border lg:hidden">
-        {/* 1. Datos personales */}
         <section aria-labelledby="personal-data-heading" className="py-1">
           <button
             type="button"
@@ -502,7 +497,6 @@ export function ProfilePage() {
           )}
         </section>
 
-        {/* 2. Seguridad y sesión */}
         <section aria-labelledby="security-heading" className="py-1">
           <button
             type="button"
@@ -682,7 +676,6 @@ export function ProfilePage() {
           )}
         </section>
 
-        {/* 3. Preferencias y límites */}
         <section aria-labelledby="preferences-heading" className="py-1">
           <button
             type="button"
@@ -846,7 +839,6 @@ export function ProfilePage() {
           )}
         </section>
 
-        {/* 4. Preguntas frecuentes (#faq) */}
         <section id="faq" aria-labelledby="faq-heading" className="py-1">
           <button
             type="button"
@@ -901,7 +893,6 @@ export function ProfilePage() {
         </section>
       </div>
 
-      {/* Cerrar sesión en mobile */}
       <div className="pt-2 lg:hidden">
         <button
           type="button"
@@ -926,7 +917,6 @@ export function ProfilePage() {
         </button>
       </div>
 
-      {/* Vista DESKTOP (lg:): tarjetas con flechita en esquina superior izquierda + título y descripción */}
       <div className="hidden space-y-6 lg:block">
         <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
           {DESKTOP_CARDS.map((card) => {
@@ -963,7 +953,6 @@ export function ProfilePage() {
           })}
         </div>
 
-        {/* Panel desplegable con los datos de la tarjeta seleccionada en desktop */}
         {desktopExpandedCard === "personal" && (
           <Card className="rounded-3xl border border-auria-border bg-auria-card p-7 shadow-2xs">
             <h3 className="text-lg font-bold text-auria-ink">

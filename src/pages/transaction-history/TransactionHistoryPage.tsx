@@ -4,14 +4,23 @@ import {
   SUPPORTED_CURRENCIES,
   formatCurrencyAmount,
 } from "@/config/currencies";
+import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/services/apiClient";
 import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 type CurrencyFilter = "ALL" | CurrencyCode;
-type TransactionTypeFilter = "ALL" | "BUY" | "SELL" | "CONVERT";
+type TransactionTypeFilter =
+  | "ALL"
+  | "DEPOSIT"
+  | "TRANSFER"
+  | "BUY"
+  | "SELL"
+  | "CONVERT";
 type DateRangeFilter = "ALL" | "7D" | "30D" | "THIS_MONTH" | "CUSTOM";
 type OpenDropdown = "TYPE" | "CURRENCY" | "DATE" | null;
+
+type ResolvedTxType = Exclude<TransactionTypeFilter, "ALL">;
 
 interface NormalizedTransaction {
   id: string;
@@ -20,7 +29,7 @@ interface NormalizedTransaction {
   amount: number;
   currency: CurrencyCode;
   direction: "in" | "out";
-  txType: Exclude<TransactionTypeFilter, "ALL">;
+  txType: ResolvedTxType;
   timestamp: string;
   parsedDate: Date | null;
 }
@@ -30,6 +39,8 @@ const CURRENCY_CODES: CurrencyCode[] = [...SUPPORTED_CURRENCIES];
 
 const TYPE_FILTER_OPTIONS: { value: TransactionTypeFilter; label: string }[] = [
   { value: "ALL", label: "Todos" },
+  { value: "DEPOSIT", label: "Ingreso" },
+  { value: "TRANSFER", label: "Transferencia (Envío / Recibido)" },
   { value: "BUY", label: "Compra" },
   { value: "SELL", label: "Venta" },
   { value: "CONVERT", label: "Conversión" },
@@ -89,29 +100,158 @@ function formatTransactionDate(rawDate: string): string {
   }).format(parsed);
 }
 
-function resolveTransactionType(
-  rawType: string,
-  numericAmount: number,
-): Exclude<TransactionTypeFilter, "ALL"> {
+function resolveTransactionType(rawType: string): ResolvedTxType {
+  if (rawType.includes("deposit")) {
+    return "DEPOSIT";
+  }
+
+  if (rawType.includes("transfer")) {
+    return "TRANSFER";
+  }
+
   if (rawType.includes("convert") || rawType.includes("exchange")) {
     return "CONVERT";
   }
 
-  if (
-    rawType.includes("sell") ||
-    rawType.includes("withdraw") ||
-    rawType.includes("debit") ||
-    rawType.includes("send") ||
-    rawType.includes("out") ||
-    numericAmount < 0
-  ) {
+  if (rawType.includes("sell")) {
     return "SELL";
+  }
+
+  if (rawType.includes("buy")) {
+    return "BUY";
+  }
+
+  if (rawType.includes("send") || rawType.includes("debit")) {
+    return "TRANSFER";
   }
 
   return "BUY";
 }
 
-function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
+function resolveDirection(
+  txType: ResolvedTxType,
+  rawType: string,
+  rawDirection: string,
+  item: Record<string, unknown>,
+  numericAmount: number,
+  currentUserEmail?: string,
+): "in" | "out" {
+  const combined = `${rawType} ${rawDirection}`.toLowerCase();
+
+  if (txType === "DEPOSIT") {
+    return "in";
+  }
+
+  if (txType === "TRANSFER") {
+    const debitedVal = Number(item.amountDebited ?? item.debitAmount ?? 0);
+    const creditedVal = Number(item.amountCredited ?? item.creditAmount ?? 0);
+    if (creditedVal > 0 && debitedVal <= 0) {
+      return "in";
+    }
+    if (debitedVal > 0 && creditedVal <= 0) {
+      return "out";
+    }
+
+    if (
+      combined.includes("credit") ||
+      combined.includes("in") ||
+      combined.includes("recep") ||
+      combined.includes("incoming")
+    ) {
+      return "in";
+    }
+    if (
+      combined.includes("debit") ||
+      combined.includes("out") ||
+      combined.includes("send") ||
+      combined.includes("outgoing") ||
+      numericAmount < 0
+    ) {
+      return "out";
+    }
+
+    const normalizedUserEmail = currentUserEmail?.trim().toLowerCase();
+    const recipientCandidates = [
+      item.recipientEmail,
+      item.toEmail,
+      item.receiverEmail,
+      item.destinationEmail,
+    ]
+      .filter((val): val is string => typeof val === "string")
+      .map((val) => val.trim().toLowerCase());
+
+    const senderCandidates = [
+      item.senderEmail,
+      item.fromEmail,
+      item.originEmail,
+    ]
+      .filter((val): val is string => typeof val === "string")
+      .map((val) => val.trim().toLowerCase());
+
+    if (normalizedUserEmail) {
+      if (recipientCandidates.includes(normalizedUserEmail)) {
+        return "in";
+      }
+      if (senderCandidates.includes(normalizedUserEmail)) {
+        return "out";
+      }
+    }
+
+    if (senderCandidates.length > 0 && recipientCandidates.length === 0) {
+      return "in";
+    }
+
+    return "out";
+  }
+
+  if (txType === "SELL") {
+    return "out";
+  }
+
+  if (
+    combined.includes("out") ||
+    combined.includes("debit") ||
+    combined.includes("withdraw") ||
+    numericAmount < 0
+  ) {
+    return "out";
+  }
+
+  return "in";
+}
+
+function extractNumericAmount(item: Record<string, unknown>): number {
+  const candidates = [
+    item.amount,
+    item.value,
+    item.sentAmount,
+    item.transferAmount,
+    item.amountDebited,
+    item.debitAmount,
+    item.amountCredited,
+    item.creditAmount,
+    item.netAmount,
+    item.totalAmount,
+    item.grossAmount,
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === "") {
+      continue;
+    }
+    const parsed = Number(candidate);
+    if (Number.isFinite(parsed) && parsed !== 0) {
+      return parsed;
+    }
+  }
+
+  return 0;
+}
+
+function normalizeTransactions(
+  rawResponse: unknown,
+  currentUserEmail?: string,
+): NormalizedTransaction[] {
   const candidateList = Array.isArray(rawResponse)
     ? rawResponse
     : rawResponse &&
@@ -131,16 +271,18 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
       Boolean(entry && typeof entry === "object"),
     )
     .map((item, index) => {
-      const rawType = String(item.type ?? item.direction ?? "").toLowerCase();
-      const rawAmountCandidate =
-        item.amount ??
-        item.value ??
-        item.amountCredited ??
-        item.amountDebited ??
-        0;
-      const rawAmount = Number(rawAmountCandidate);
-      const numericAmount = Number.isFinite(rawAmount) ? rawAmount : 0;
-      const txType = resolveTransactionType(rawType, numericAmount);
+      const rawType = String(item.type ?? "").toLowerCase();
+      const rawDirection = String(item.direction ?? "").toLowerCase();
+      const numericAmount = extractNumericAmount(item);
+      const txType = resolveTransactionType(rawType);
+      const direction = resolveDirection(
+        txType,
+        rawType,
+        rawDirection,
+        item,
+        numericAmount,
+        currentUserEmail,
+      );
 
       const rawCurrency =
         typeof item.currency === "string"
@@ -157,18 +299,17 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
         ? rawCurrency
         : "ARS";
 
-      const direction: "in" | "out" = txType === "SELL" ? "out" : "in";
-
       const pairLabel =
         typeof item.fromCurrency === "string" &&
         typeof item.toCurrency === "string"
           ? `${item.fromCurrency.toUpperCase()} → ${item.toCurrency.toUpperCase()}`
           : currency;
 
-      const defaultTitleByType: Record<
-        Exclude<TransactionTypeFilter, "ALL">,
-        string
-      > = {
+      const transferLabel = direction === "in" ? "Recibido" : "Envío";
+
+      const defaultTitleByType: Record<ResolvedTxType, string> = {
+        DEPOSIT: `Ingreso · ${currency}`,
+        TRANSFER: `${transferLabel} · ${currency}`,
         BUY: `Compra · ${currency}`,
         SELL: `Venta · ${currency}`,
         CONVERT: `Conversión · ${pairLabel}`,
@@ -184,9 +325,16 @@ function normalizeTransactions(rawResponse: unknown): NormalizedTransaction[] {
           ? item.status.trim()
           : undefined;
       const counterpartyText =
-        typeof item.counterparty === "string" && item.counterparty.trim()
-          ? item.counterparty.trim()
-          : undefined;
+        direction === "in"
+          ? (typeof item.senderEmail === "string" && item.senderEmail.trim()) ||
+            (typeof item.counterparty === "string" &&
+              item.counterparty.trim()) ||
+            undefined
+          : (typeof item.recipientEmail === "string" &&
+              item.recipientEmail.trim()) ||
+            (typeof item.counterparty === "string" &&
+              item.counterparty.trim()) ||
+            undefined;
       const subtitle =
         [statusText, counterpartyText].filter(Boolean).join(" · ") || currency;
 
@@ -239,6 +387,8 @@ function ChevronDownIcon({ isOpen }: { isOpen: boolean }) {
 }
 
 export function TransactionHistoryPage() {
+  const { user } = useAuth();
+
   const [selectedType, setSelectedType] =
     useState<TransactionTypeFilter>("ALL");
   const [selectedCurrency, setSelectedCurrency] =
@@ -306,7 +456,7 @@ export function TransactionHistoryPage() {
         if (!isActive) return;
         const list = Array.isArray(data) ? data : [];
         setHasNextPage(list.length === PAGE_SIZE);
-        setTransactions(normalizeTransactions(list));
+        setTransactions(normalizeTransactions(list, user?.email));
         setError(null);
       })
       .catch((requestError: unknown) => {
@@ -324,7 +474,7 @@ export function TransactionHistoryPage() {
     return () => {
       isActive = false;
     };
-  }, [offset, refreshTick]);
+  }, [offset, refreshTick, user?.email]);
 
   const hasActiveFilters =
     selectedType !== "ALL" ||
@@ -345,8 +495,10 @@ export function TransactionHistoryPage() {
   const activeTypeLabel =
     selectedType === "ALL"
       ? "Tipo de transacción"
-      : (TYPE_FILTER_OPTIONS.find((opt) => opt.value === selectedType)?.label ??
-        "Tipo de transacción");
+      : selectedType === "TRANSFER"
+        ? "Transferencia"
+        : (TYPE_FILTER_OPTIONS.find((opt) => opt.value === selectedType)
+            ?.label ?? "Tipo de transacción");
 
   const activeCurrencyLabel =
     selectedCurrency === "ALL" ? "Moneda" : `Moneda: ${selectedCurrency}`;
@@ -417,7 +569,6 @@ export function TransactionHistoryPage() {
 
   return (
     <div className="mx-auto w-full max-w-110 space-y-5 lg:max-w-6xl lg:space-y-6">
-      {/* Encabezado */}
       <section aria-labelledby="transactions-page-heading" className="lg:pt-1">
         <h1
           id="transactions-page-heading"
@@ -427,13 +578,11 @@ export function TransactionHistoryPage() {
         </h1>
       </section>
 
-      {/* Barra superior de filtros desplegables */}
       <div
         ref={filtersBarRef}
         aria-label="Filtros del historial"
         className="flex flex-nowrap items-center gap-2 sm:gap-2.5 lg:flex-wrap lg:gap-3"
       >
-        {/* Filtro 1: Tipo de transacción */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -456,7 +605,7 @@ export function TransactionHistoryPage() {
             <div
               role="listbox"
               aria-label="Opciones de tipo de transacción"
-              className="absolute top-full left-0 z-30 mt-2 w-56 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
+              className="absolute top-full left-0 z-30 mt-2 w-60 rounded-2xl border border-auria-border bg-auria-card p-1.5 shadow-lg"
             >
               {TYPE_FILTER_OPTIONS.map((option) => {
                 const isSelected = selectedType === option.value;
@@ -485,7 +634,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Filtro 2: Moneda */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -559,7 +707,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Filtro 3: Fecha */}
         <div className="relative shrink-0">
           <button
             type="button"
@@ -649,7 +796,6 @@ export function TransactionHistoryPage() {
           )}
         </div>
 
-        {/* Botón rápido para limpiar si hay algún filtro aplicado */}
         {hasActiveFilters && (
           <button
             type="button"
@@ -661,7 +807,6 @@ export function TransactionHistoryPage() {
         )}
       </div>
 
-      {/* Listado completo de transacciones */}
       <section aria-label="Listado completo de transacciones">
         {isLoading ? (
           <div
@@ -722,12 +867,6 @@ export function TransactionHistoryPage() {
             >
               {filteredTransactions.map((tx) => {
                 const isIncoming = tx.direction === "in";
-                const typeBadgeLabel =
-                  tx.txType === "BUY"
-                    ? "Compra"
-                    : tx.txType === "SELL"
-                      ? "Venta"
-                      : "Conversión";
 
                 return (
                   <li
@@ -737,23 +876,14 @@ export function TransactionHistoryPage() {
                     <div className="flex min-w-0 items-center gap-3 lg:gap-4">
                       <span
                         aria-hidden="true"
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold lg:h-11 lg:w-11 lg:text-base ${
-                          isIncoming
-                            ? "bg-auria-lime/35 text-auria-forest"
-                            : "bg-auria-cream text-auria-ink"
-                        }`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-auria-lime/35 text-sm font-bold text-auria-forest lg:h-11 lg:w-11 lg:text-base"
                       >
                         {tx.txType === "CONVERT" ? "⇄" : isIncoming ? "↓" : "↑"}
                       </span>
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-bold text-auria-ink lg:text-base">
-                            {tx.title}
-                          </p>
-                          <span className="hidden rounded-full bg-auria-card px-2.5 py-0.5 text-xs font-semibold text-auria-muted sm:inline-block">
-                            {typeBadgeLabel}
-                          </span>
-                        </div>
+                        <p className="truncate text-sm font-bold text-auria-ink lg:text-base">
+                          {tx.title}
+                        </p>
                         <p className="mt-0.5 truncate text-xs text-auria-muted">
                           {tx.subtitle}
                           {tx.timestamp

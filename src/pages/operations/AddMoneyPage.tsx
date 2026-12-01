@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
@@ -6,6 +6,7 @@ import {
   formatCurrencyAmount,
 } from "@/config/currencies";
 import { useAuth } from "@/hooks/useAuth";
+import { apiClient } from "@/services/apiClient";
 import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
@@ -22,7 +23,7 @@ const DEPOSIT_METHODS = [
   {
     value: "Transferencia bancaria",
     label: "Transferencia bancaria",
-    hint: "Transferí desde tu home banking o billetera virtual usando los datos de tu cuenta Auria.",
+    hint: "Compartí tu alias o correo de cuenta Auria para recibir ingresos o confirmá el depósito en tu billetera.",
   },
   {
     value: "Depósito",
@@ -37,8 +38,11 @@ const QUICK_AMOUNTS_BY_CURRENCY: Record<CurrencyCode, number[]> = {
   EUR: [50, 100, 250, 500],
 };
 
-const SIMULATED_CVU = "0000003100084920194821";
 const SIMULATED_DEPOSIT_CODE = "AUR-8492-5104";
+
+interface WalletAliasResponse {
+  alias?: string;
+}
 
 function getStoredLimit(currency: CurrencyCode): number {
   try {
@@ -52,21 +56,6 @@ function getStoredLimit(currency: CurrencyCode): number {
   } catch {
     return DEFAULT_OPERATION_LIMITS[currency];
   }
-}
-
-function buildUserAlias(name?: string): string {
-  const normalized = (name ?? "usuario")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .join(".");
-
-  return `${normalized || "usuario"}.auria.wallet`;
 }
 
 function CurrencyFlag({
@@ -151,6 +140,7 @@ export function AddMoneyPage() {
   const [method, setMethod] = useState<string>(DEPOSIT_METHODS[0].value);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [walletAlias, setWalletAlias] = useState<string>("");
   const [balances, setBalances] = useState<Record<CurrencyCode, number>>({
     ARS: 0,
     USD: 0,
@@ -183,6 +173,18 @@ export function AddMoneyPage() {
         // Mantiene 0 si no hay conexión o el endpoint falla
       });
 
+    apiClient
+      .get<WalletAliasResponse>("/api/wallet/alias")
+      .then((res) => {
+        if (!active) return;
+        if (typeof res?.alias === "string" && res.alias.trim()) {
+          setWalletAlias(res.alias.trim());
+        }
+      })
+      .catch(() => {
+        // Si falla la consulta del alias, se mantiene vacío hasta que responda
+      });
+
     return () => {
       active = false;
     };
@@ -200,10 +202,12 @@ export function AddMoneyPage() {
   );
 
   const holderName = user?.name?.trim() || "Usuario Auria";
-  const userAlias = useMemo(() => buildUserAlias(user?.name), [user?.name]);
+  const userEmail = user?.email?.trim() || "";
+  const displayAlias = walletAlias || "Cargando alias…";
   const isBankTransfer = method === "Transferencia bancaria";
 
   const handleCopy = async (fieldKey: string, value: string) => {
+    if (!value || value === "Cargando alias…") return;
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(fieldKey);
@@ -245,11 +249,14 @@ export function AddMoneyPage() {
         operationType: "add",
         title: "Añadir dinero",
         amount: numericAmount,
+        decimalAmount: numericAmount.toFixed(2),
         feeAmount: 0,
         feeRate: 0,
         currency,
         method,
-        referenceCode: isBankTransfer ? userAlias : SIMULATED_DEPOSIT_CODE,
+        referenceCode: isBankTransfer
+          ? walletAlias || userEmail || SIMULATED_DEPOSIT_CODE
+          : SIMULATED_DEPOSIT_CODE,
       },
     });
   };
@@ -355,33 +362,36 @@ export function AddMoneyPage() {
                   <span className="text-auria-muted">Alias</span>
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-mono text-xs font-semibold text-auria-ink">
-                      {userAlias}
+                      {displayAlias}
                     </span>
                     <button
                       type="button"
-                      onClick={() => void handleCopy("alias", userAlias)}
-                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                      disabled={!walletAlias}
+                      onClick={() => void handleCopy("alias", walletAlias)}
+                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-auria-muted">CVU</span>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-mono text-xs font-semibold text-auria-ink tabular-nums">
-                      {SIMULATED_CVU}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopy("cvu", SIMULATED_CVU)}
-                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
-                    >
-                      {copiedField === "cvu" ? "¡Copiado!" : "Copiar"}
-                    </button>
+                {userEmail && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-auria-muted">Email</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-xs font-semibold text-auria-ink">
+                        {userEmail}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy("email", userEmail)}
+                        className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
+                      >
+                        {copiedField === "email" ? "¡Copiado!" : "Copiar"}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ) : (
               <div className="min-w-0 space-y-2 rounded-2xl border border-auria-border bg-auria-card/85 px-4 py-3 text-sm">
@@ -591,33 +601,36 @@ export function AddMoneyPage() {
                     <dt className="text-auria-muted">Alias</dt>
                     <dd className="flex items-center gap-2.5">
                       <span className="font-mono font-semibold text-auria-ink">
-                        {userAlias}
+                        {displayAlias}
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleCopy("alias", userAlias)}
-                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
+                        disabled={!walletAlias}
+                        onClick={() => void handleCopy("alias", walletAlias)}
+                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
                       </button>
                     </dd>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-auria-muted">CVU</dt>
-                    <dd className="flex items-center gap-2.5">
-                      <span className="font-mono font-semibold text-auria-ink tabular-nums">
-                        {SIMULATED_CVU}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy("cvu", SIMULATED_CVU)}
-                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
-                      >
-                        {copiedField === "cvu" ? "¡Copiado!" : "Copiar"}
-                      </button>
-                    </dd>
-                  </div>
+                  {userEmail && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-auria-muted">Email</dt>
+                      <dd className="flex items-center gap-2.5">
+                        <span className="font-semibold text-auria-ink">
+                          {userEmail}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy("email", userEmail)}
+                          className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
+                        >
+                          {copiedField === "email" ? "¡Copiado!" : "Copiar"}
+                        </button>
+                      </dd>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-auria-muted">Cuenta destino</dt>
