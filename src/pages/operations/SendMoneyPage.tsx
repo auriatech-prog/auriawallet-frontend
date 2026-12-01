@@ -41,6 +41,10 @@ function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
+function isValidAuriaAlias(value: string): boolean {
+  return /^auria\.[a-zA-Z0-9._-]{4,}$/.test(value.trim());
+}
+
 function CurrencyFlag({
   currency,
   className = "h-4 w-4",
@@ -118,7 +122,7 @@ export function SendMoneyPage() {
   const navigate = useNavigate();
 
   const [currency, setCurrency] = useState<CurrencyCode>("ARS");
-  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientInput, setRecipientInput] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -185,15 +189,27 @@ export function SendMoneyPage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedEmail = recipientEmail.trim().toLowerCase();
+    const trimmedRecipient = recipientInput.trim();
 
-    if (!normalizedEmail) {
-      setError("Ingresá el email de la cuenta de Auria Wallet destinataria.");
+    if (!trimmedRecipient) {
+      setError(
+        "Ingresá el email o el alias (auria....) de la cuenta destinataria.",
+      );
       return;
     }
 
-    if (!isValidEmail(normalizedEmail)) {
-      setError("Ingresá un correo electrónico válido.");
+    const usesAlias = trimmedRecipient.toLowerCase().startsWith("auria.");
+    const normalizedRecipient = usesAlias
+      ? trimmedRecipient
+      : trimmedRecipient.toLowerCase();
+
+    if (usesAlias) {
+      if (!isValidAuriaAlias(normalizedRecipient)) {
+        setError("Ingresá un alias de Auria Wallet válido (ej.: auria....).");
+        return;
+      }
+    } else if (!isValidEmail(normalizedRecipient)) {
+      setError("Ingresá un correo electrónico o un alias de Auria Wallet válido.");
       return;
     }
 
@@ -222,8 +238,10 @@ export function SendMoneyPage() {
       state: {
         operationType: "send",
         title: "Enviar dinero",
-        recipient: normalizedEmail,
-        recipientEmail: normalizedEmail,
+        recipient: normalizedRecipient,
+        ...(usesAlias
+          ? { recipientAlias: normalizedRecipient }
+          : { recipientEmail: normalizedRecipient }),
         amount: numericAmount,
         decimalAmount: numericAmount.toFixed(2),
         commission: 0,
@@ -302,27 +320,28 @@ export function SendMoneyPage() {
 
           <section aria-label="Destinatario" className="min-w-0 space-y-2.5">
             <label
-              htmlFor="mobile-send-recipient-email"
+              htmlFor="mobile-send-recipient"
               className="block text-base font-bold text-auria-ink"
             >
-              Email del destinatario
+              Email o alias del destinatario
             </label>
 
             <input
-              id="mobile-send-recipient-email"
-              type="email"
-              autoComplete="email"
-              placeholder="destino@ejemplo.com"
-              value={recipientEmail}
+              id="mobile-send-recipient"
+              type="text"
+              autoComplete="off"
+              placeholder="destino@ejemplo.com o auria...."
+              value={recipientInput}
               onChange={(event) => {
-                setRecipientEmail(event.target.value);
+                setRecipientInput(event.target.value);
                 if (error) setError(null);
               }}
               className="min-h-13 w-full min-w-0 rounded-2xl border border-auria-border bg-auria-card px-4 py-3 text-base font-medium text-auria-ink placeholder:text-auria-muted focus:border-auria-forest focus:outline-none"
             />
 
             <p className="text-xs text-auria-muted">
-              Transferencia interna entre cuentas Auria Wallet, sin comisión.
+              Transferencia interna entre cuentas Auria Wallet por email o alias,
+              sin comisión.
             </p>
           </section>
 
@@ -449,20 +468,20 @@ export function SendMoneyPage() {
           <div className="space-y-2 border-t border-auria-border/70 pt-5">
             <div className="[&_label]:text-base [&_label]:font-bold [&_label]:text-auria-ink">
               <Input
-                label="Email del destinatario"
-                type="email"
-                autoComplete="email"
-                placeholder="destino@ejemplo.com"
-                value={recipientEmail}
+                label="Email o alias del destinatario"
+                type="text"
+                autoComplete="off"
+                placeholder="destino@ejemplo.com o auria...."
+                value={recipientInput}
                 onChange={(event) => {
-                  setRecipientEmail(event.target.value);
+                  setRecipientInput(event.target.value);
                   if (error) setError(null);
                 }}
               />
             </div>
             <p className="text-xs text-auria-muted">
-              Se acredita en la cuenta Auria Wallet asociada al correo indicado,
-              sin comisión.
+              Se acredita en la cuenta Auria Wallet asociada al correo o alias
+              indicado, sin comisión.
             </p>
           </div>
 

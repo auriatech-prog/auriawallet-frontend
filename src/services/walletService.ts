@@ -28,7 +28,12 @@ export interface DepositTransactionRequest {
 export interface TransferTransactionRequest {
   currency: CurrencyCode;
   amount: string | number;
-  recipientEmail: string;
+  recipientEmail?: string;
+  recipientAlias?: string;
+}
+
+export interface WalletAliasResponse {
+  alias: string;
 }
 
 function formatDecimalAmount(amount: string | number): string {
@@ -58,6 +63,10 @@ function extractTransactions(
 export const walletService = {
   getBalances(): Promise<WalletBalancesResponse> {
     return apiClient.get<WalletBalancesResponse>("/api/wallet/balances");
+  },
+
+  getAlias(): Promise<WalletAliasResponse> {
+    return apiClient.get<WalletAliasResponse>("/api/wallet/alias");
   },
 
   async getTransactions(
@@ -109,12 +118,19 @@ export const walletService = {
     payload: TransferTransactionRequest,
     idempotencyKey = createIdempotencyKey(),
   ): Promise<TransactionMutationResponse> {
+    const trimmedAlias = payload.recipientAlias?.trim();
+    const trimmedEmail = payload.recipientEmail?.trim().toLowerCase();
+
+    const recipientPayload = trimmedAlias
+      ? { recipientAlias: trimmedAlias }
+      : { recipientEmail: trimmedEmail };
+
     return apiClient.post<TransactionMutationResponse>(
       "/api/transactions/transfer",
       {
         currency: payload.currency,
         amount: formatDecimalAmount(payload.amount),
-        recipientEmail: payload.recipientEmail.trim().toLowerCase(),
+        ...recipientPayload,
       },
       { idempotencyKey },
     );

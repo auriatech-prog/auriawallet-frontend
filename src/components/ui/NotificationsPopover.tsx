@@ -11,16 +11,55 @@ interface NotificationsPopoverProps {
   enableTestTrigger?: boolean;
 }
 
+function formatNotificationDate(rawDate: string): string {
+  if (!rawDate) return "";
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return rawDate;
+  }
+
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
 export function NotificationsPopover({
   buttonClassName = "",
   panelAlignClassName = "right-0",
-  enableTestTrigger = true,
+  enableTestTrigger = false,
 }: NotificationsPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { notifications, markAsRead, markAllAsRead } = useNotificationsStore();
+  const {
+    notifications,
+    isLoadingNotifications,
+    markAsRead,
+    markAllAsRead,
+    refreshNotifications,
+  } = useNotificationsStore();
+
+  const refreshRef = useRef(refreshNotifications);
+  const hasEmptyNotificationsRef = useRef(notifications.length === 0);
+
+  useEffect(() => {
+    refreshRef.current = refreshNotifications;
+  }, [refreshNotifications]);
+
+  useEffect(() => {
+    hasEmptyNotificationsRef.current = notifications.length === 0;
+  }, [notifications.length]);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void refreshRef.current({
+      showLoading: hasEmptyNotificationsRef.current,
+    });
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -115,7 +154,7 @@ export function NotificationsPopover({
           className={`absolute top-full z-40 mt-2 w-80 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-3xl border border-auria-border bg-auria-card shadow-xl sm:w-96 ${panelAlignClassName}`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-auria-border px-4 py-3">
-            <h2 className="shrink-0 text-sm lg:text-base font-bold whitespace-nowrap text-auria-ink">
+            <h2 className="shrink-0 text-sm font-bold whitespace-nowrap text-auria-ink lg:text-base">
               Notificaciones
             </h2>
 
@@ -124,7 +163,7 @@ export function NotificationsPopover({
                 <button
                   type="button"
                   onClick={handleSimulateIncoming}
-                  className="cursor-pointer text-xs lg:text-sm font-semibold whitespace-nowrap text-auria-muted transition hover:text-auria-ink"
+                  className="cursor-pointer text-xs font-semibold whitespace-nowrap text-auria-muted transition hover:text-auria-ink lg:text-sm"
                 >
                   + Simular
                 </button>
@@ -133,8 +172,8 @@ export function NotificationsPopover({
               {unreadCount > 0 && (
                 <button
                   type="button"
-                  onClick={markAllAsRead}
-                  className="cursor-pointer text-xs lg:text-sm font-semibold whitespace-nowrap text-auria-forest transition hover:underline"
+                  onClick={() => void markAllAsRead()}
+                  className="cursor-pointer text-xs font-semibold whitespace-nowrap text-auria-forest transition hover:underline lg:text-sm"
                 >
                   Marcar leídas
                 </button>
@@ -143,8 +182,12 @@ export function NotificationsPopover({
           </div>
 
           <div className="max-h-80 divide-y divide-auria-border overflow-y-auto">
-            {notifications.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm lg:text-sm text-auria-muted">
+            {isLoadingNotifications && notifications.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-auria-muted">
+                Cargando notificaciones…
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-auria-muted">
                 No tenés notificaciones por ahora.
               </div>
             ) : (
@@ -152,7 +195,7 @@ export function NotificationsPopover({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => markAsRead(item.id)}
+                  onClick={() => void markAsRead(item.id)}
                   className={`flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition hover:bg-auria-page ${
                     !item.read ? "bg-auria-lime-soft/35" : "bg-auria-card"
                   }`}
@@ -164,15 +207,15 @@ export function NotificationsPopover({
                     }`}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-sm lg:text-sm font-bold text-auria-ink">
-                        {item.title}
+                    {item.createdAt && (
+                      <p className="text-[11px] leading-none text-auria-muted">
+                        {formatNotificationDate(item.createdAt)}
                       </p>
-                      <span className="shrink-0 text-[11px] text-auria-muted">
-                        {item.createdAt}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs lg:text-xs text-auria-muted">
+                    )}
+                    <p className="mt-1 text-sm leading-snug font-bold text-auria-ink">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 line-clamp-2 leading-snug text-xs text-auria-muted">
                       {item.message}
                     </p>
                   </div>

@@ -1,47 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import type { WalletNotification } from "@/services/notificationService";
+import {
+  notificationService,
+  type NotificationCategory,
+  type WalletNotification,
+} from "@/services/notificationService";
 
-const NOTIFICATIONS_PREF_KEY = "auria_wallet_notifications_enabled";
+export type { NotificationCategory, WalletNotification };
 
-const DEFAULT_NOTIFICATIONS: WalletNotification[] = [
-  {
-    id: "notif-initial-1",
-    title: "Conversión completada",
-    message: "Se actualizó el saldo en tu billetera AuriaWallet.",
-    createdAt: "Hace 2 min",
-    read: false,
-    category: "conversion",
-  },
-  {
-    id: "notif-initial-2",
-    title: "Ingreso registrado",
-    message: "Tenés un nuevo movimiento reflejado en tu cuenta.",
-    createdAt: "Hace 15 min",
-    read: false,
-    category: "transaction",
-  },
-  {
-    id: "notif-initial-3",
-    title: "Sesión activa",
-    message: "Autenticación verificada correctamente.",
-    createdAt: "Hoy",
-    read: true,
-    category: "security",
-  },
-];
-
-function readInitialNotificationsEnabled(): boolean {
-  try {
-    const raw = localStorage.getItem(NOTIFICATIONS_PREF_KEY);
-    return raw === null ? true : raw === "true";
-  } catch {
-    return true;
-  }
-}
-
-let currentItems: WalletNotification[] = [...DEFAULT_NOTIFICATIONS];
-let notificationsEnabled = readInitialNotificationsEnabled();
+let currentItems: WalletNotification[] = [];
+let notificationsEnabled = true;
+let isLoadingNotifications = false;
+let hasLoadedOnce = false;
+let initializedForUserId: string | undefined;
 const subscribers = new Set<() => void>();
 
 function notifySubscribers() {
@@ -52,14 +23,50 @@ export function getNotificationsEnabled(): boolean {
   return notificationsEnabled;
 }
 
-export function setNotificationsEnabled(enabled: boolean) {
+export async function setNotificationsEnabled(enabled: boolean): Promise<void> {
+  const previousValue = notificationsEnabled;
   notificationsEnabled = enabled;
-  try {
-    localStorage.setItem(NOTIFICATIONS_PREF_KEY, String(enabled));
-  } catch {
-    // Ignorar errores de almacenamiento en modo privado
-  }
   notifySubscribers();
+
+  try {
+    const savedValue = await notificationService.updatePreferences(enabled);
+    notificationsEnabled = savedValue;
+    notifySubscribers();
+  } catch {
+    notificationsEnabled = previousValue;
+    notifySubscribers();
+  }
+}
+
+export async function refreshNotifications(
+  userId?: string,
+  options?: { showLoading?: boolean },
+): Promise<void> {
+  const shouldShowLoading =
+    options?.showLoading ?? (!hasLoadedOnce && currentItems.length === 0);
+
+  if (shouldShowLoading && !isLoadingNotifications) {
+    isLoadingNotifications = true;
+    notifySubscribers();
+  }
+
+  try {
+    const [items, prefEnabled] = await Promise.all([
+      notificationService.getNotifications(),
+      notificationService.getPreferences().catch(() => notificationsEnabled),
+    ]);
+    currentItems = items;
+    notificationsEnabled = prefEnabled;
+    hasLoadedOnce = true;
+    initializedForUserId = userId;
+  } catch {
+    // Mantiene el último estado conocido si falla la consulta
+  } finally {
+    if (isLoadingNotifications) {
+      isLoadingNotifications = false;
+    }
+    notifySubscribers();
+  }
 }
 
 export function emitNotification(
@@ -84,16 +91,20 @@ export function emitNotification(
     category: payload.category ?? "system",
   };
   currentItems = [nextItem, ...currentItems];
+  hasLoadedOnce = true;
   notifySubscribers();
 }
 
 export function resetNotificationsToDefault() {
-  currentItems = [...DEFAULT_NOTIFICATIONS];
+  currentItems = [];
+  hasLoadedOnce = false;
+  isLoadingNotifications = false;
+  initializedForUserId = undefined;
   notifySubscribers();
 }
 
 export function useNotificationsStore() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const previousUserIdRef = useRef<string | undefined>(user?.id);
   const [, rerender] = useState(0);
 
@@ -105,31 +116,69 @@ export function useNotificationsStore() {
     };
   }, []);
 
-  useEffect(() => {
-    if (previousUserIdRef.current !== user?.id) {
-      previousUserIdRef.current = user?.id;
-      currentItems = [...DEFAULT_NOTIFICATIONS];
-      notifySubscribers();
-    }
-  }, [user?.id]);
+  const refresh = useCallback(
+    (options?: { showLoading?: boolean }) =>
+      refreshNotifications(user?.id, options),
+    [user?.id],
+  );
 
-  const markAsRead = (id: string) => {
+  useEffect(() => {
+    const userChanged = previousUserIdRef.current !== user?.id;
+    previousUserIdRef.current = user?.id;
+
+    if (!isAuthenticated) {
+      currentItems = [];
+      hasLoadedOnce = false;
+      isLoadingNotifications = false;
+      initializedForUserId = undefined;
+      notifySubscribers();
+      return;
+    }
+
+    if (userChanged || initializedForUserId !== user?.id) {
+      if (userChanged) {
+        hasLoadedOnce = false;
+        currentItems = [];
+      }
+      void refresh({ showLoading: !hasLoadedOnce && currentItems.length === 0 });
+    }
+  }, [isAuthenticated, user?.id, refresh]);
+
+  const markAsRead = useCallback(async (id: string) => {
+    const previousItems = currentItems;
     currentItems = currentItems.map((item) =>
       item.id === id ? { ...item, read: true } : item,
     );
     notifySubscribers();
-  };
 
-  const markAllAsRead = () => {
+    try {
+      await notificationService.markAsRead(id);
+    } catch {
+      currentItems = previousItems;
+      notifySubscribers();
+    }
+  }, []);
+
+  const markAllAsRead = useCallback(async () => {
+    const previousItems = currentItems;
     currentItems = currentItems.map((item) => ({ ...item, read: true }));
     notifySubscribers();
-  };
+
+    try {
+      await notificationService.markAllAsRead();
+    } catch {
+      currentItems = previousItems;
+      notifySubscribers();
+    }
+  }, []);
 
   return {
     notifications: currentItems,
+    isLoadingNotifications,
     notificationsEnabled,
     setNotificationsEnabled,
     markAsRead,
     markAllAsRead,
+    refreshNotifications: refresh,
   };
 }
