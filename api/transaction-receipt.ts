@@ -1,5 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
+import { SESClient, SendRawEmailCommand } from "@aws-sdk/client-ses";
 
 interface ReceiptRequestBody {
   transactionId: string;
@@ -36,6 +38,68 @@ function parseBody(rawBody: unknown): Partial<ReceiptRequestBody> | undefined {
     return rawBody as Partial<ReceiptRequestBody>;
   }
   return undefined;
+}
+
+function encodeMimeHeader(value: string): string {
+  return `=?UTF-8?B?${Buffer.from(value, "utf-8").toString("base64")}?=`;
+}
+
+function wrapBase64(base64: string, lineLength = 76): string {
+  const lines: string[] = [];
+  for (let i = 0; i < base64.length; i += lineLength) {
+    lines.push(base64.slice(i, i + lineLength));
+  }
+  return lines.join("\r\n");
+}
+
+function buildRawEmailWithInlineLogo(params: {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  logoBase64: string;
+}): Uint8Array {
+  const relatedBoundary = `----=_Part_Related_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const altBoundary = `----=_Part_Alt_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+  const mimeLines = [
+    `From: ${params.from}`,
+    `To: ${params.to}`,
+    `Subject: ${encodeMimeHeader(params.subject)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/related; boundary="${relatedBoundary}"; type="multipart/alternative"`,
+    "",
+    `--${relatedBoundary}`,
+    `Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+    "",
+    `--${altBoundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(Buffer.from(params.text, "utf-8").toString("base64")),
+    "",
+    `--${altBoundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(Buffer.from(params.html, "utf-8").toString("base64")),
+    "",
+    `--${altBoundary}--`,
+    "",
+    `--${relatedBoundary}`,
+    'Content-Type: image/png; name="auria-logo.png"',
+    "Content-Transfer-Encoding: base64",
+    "Content-ID: <auria-wallet-logo>",
+    'Content-Disposition: inline; filename="auria-logo.png"',
+    "",
+    wrapBase64(params.logoBase64),
+    "",
+    `--${relatedBoundary}--`,
+    "",
+  ];
+
+  return Buffer.from(mimeLines.join("\r\n"), "utf-8");
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -75,28 +139,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "SES server configuration missing" });
   }
 
-  // 3. Enviar email vía AWS SES
+  // 3. Leer el logo desde public/auria-logo.png y enviar vía AWS SES (SendRawEmail)
   try {
-    const command = new SendEmailCommand({
-      Source: fromEmail,
-      Destination: {
-        ToAddresses: [body.recipientEmail.trim()],
-      },
-      Message: {
-        Subject: {
-          Data: body.subject,
-          Charset: "UTF-8",
-        },
-        Body: {
-          Text: {
-            Data: body.text,
-            Charset: "UTF-8",
-          },
-          Html: {
-            Data: body.html,
-            Charset: "UTF-8",
-          },
-        },
+    const logoPath = path.join(process.cwd(), "public", "auria-logo.png");
+    const logoBase64 = fs.readFileSync(logoPath).toString("base64");
+
+    const rawMessage = buildRawEmailWithInlineLogo({
+      from: fromEmail,
+      to: body.recipientEmail.trim(),
+      subject: body.subject,
+      text: body.text,
+      html: body.html,
+      logoBase64,
+    });
+
+    const command = new SendRawEmailCommand({
+      RawMessage: {
+        Data: rawMessage,
       },
     });
 

@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/transaction-receipt.ts": {
+      "includeFiles": "public/auria-logo.png"
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",
