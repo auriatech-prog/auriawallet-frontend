@@ -13,7 +13,7 @@ function CurrencyFlag({ currency }: { currency: CurrencyCode }) {
   if (currency === "ARS") {
     return (
       <svg
-        className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8"
+        className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8 lg:border-white/25"
         viewBox="0 0 36 36"
         aria-hidden="true"
       >
@@ -28,7 +28,7 @@ function CurrencyFlag({ currency }: { currency: CurrencyCode }) {
   if (currency === "USD") {
     return (
       <svg
-        className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8"
+        className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8 lg:border-white/25"
         viewBox="0 0 36 36"
         aria-hidden="true"
       >
@@ -45,7 +45,7 @@ function CurrencyFlag({ currency }: { currency: CurrencyCode }) {
 
   return (
     <svg
-      className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8"
+      className="h-9 w-9 shrink-0 rounded-full border border-auria-border lg:h-8 lg:w-8 lg:border-white/25"
       viewBox="0 0 36 36"
       aria-hidden="true"
     >
@@ -77,24 +77,38 @@ export function BalanceCard({
       type="button"
       onClick={onSelect}
       aria-pressed={isSelected}
-      className={`flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-2xl border bg-auria-card px-4 py-3.5 text-left shadow-xs transition hover:border-auria-forest/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:h-full lg:flex-col lg:items-start lg:justify-between lg:gap-2 lg:px-3.5 lg:py-3 ${
+      className={`relative flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left shadow-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:h-full lg:min-h-40 lg:flex-col lg:items-stretch lg:justify-between lg:rounded-3xl lg:border-white/10 lg:bg-[#1B4D35] lg:p-6 lg:text-white lg:shadow-sm lg:ring-0 lg:hover:bg-[#21593E] ${
         isSelected
           ? "border-auria-forest/45 bg-auria-lime-soft/20 ring-1 ring-auria-forest/20"
-          : "border-auria-border"
+          : "border-auria-border bg-auria-card hover:border-auria-forest/30"
       }`}
     >
-      <div className="flex min-w-0 items-center gap-3.5 lg:w-full lg:gap-2.5">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-8 -bottom-12 hidden h-28 w-40 rounded-full bg-auria-lime/15 blur-xs lg:block"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-4 -bottom-14 hidden h-24 w-32 rounded-full bg-auria-lime/40 lg:block"
+      />
+
+      <div className="relative z-10 flex min-w-0 items-center gap-3.5 lg:w-full lg:gap-3">
         <CurrencyFlag currency={currency} />
         <div className="min-w-0">
-          <p className="text-sm font-bold text-auria-ink">{currency}</p>
-          <p className="truncate text-xs text-auria-muted lg:hidden">
+          <p className="text-sm font-bold tracking-wide text-auria-ink lg:text-base lg:text-white">
+            {currency}
+          </p>
+          <p className="truncate text-xs text-auria-muted lg:text-white/75">
             {currencyConfig.label}
           </p>
         </div>
       </div>
 
-      <div className="flex min-w-0 shrink-0 items-center gap-2 lg:w-full lg:justify-between lg:pt-0.5">
-        <p className="text-sm font-semibold tracking-tight whitespace-nowrap text-auria-ink tabular-nums sm:text-base lg:text-xs lg:font-bold xl:text-sm">
+      <div className="relative z-10 flex min-w-0 shrink-0 items-center gap-2 lg:mt-4 lg:w-full lg:flex-col lg:items-start lg:gap-1">
+        <p className="hidden text-sm text-white/80 lg:block">
+          Saldo disponible
+        </p>
+        <p className="text-sm font-semibold tracking-tight whitespace-nowrap text-auria-ink tabular-nums sm:text-base lg:w-full lg:truncate lg:text-3xl lg:font-bold lg:text-white">
           {amount === null
             ? "—"
             : isVisible

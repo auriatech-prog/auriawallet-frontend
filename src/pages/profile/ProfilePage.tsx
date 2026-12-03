@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Button, Card, Input } from "@/components/ui";
 import {
@@ -7,6 +7,7 @@ import {
 } from "@/hooks/useNotifications";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError, apiClient } from "@/services/apiClient";
+import { walletService } from "@/services/walletService";
 import type { CurrencyCode } from "@/types/wallet";
 
 type ProfileSectionId = "personal" | "security" | "preferences" | "faq";
@@ -57,7 +58,7 @@ const FAQ_ITEMS = [
     id: "receipts",
     question: "¿Dónde veo mis movimientos y comprobantes?",
     answer:
-      "Cada operación queda registrada en Actividad y muestra su pantalla de confirmación al completarse.",
+      "Cada operación queda registrada en Movimientos y muestra su pantalla de confirmación al completarse.",
   },
 ];
 
@@ -69,7 +70,7 @@ const DESKTOP_CARDS: {
   {
     id: "personal",
     title: "Datos personales",
-    description: "Nombre y correo asociado a tu billetera.",
+    description: "Nombre, correo y alias asociado a tu billetera.",
   },
   {
     id: "security",
@@ -267,6 +268,9 @@ export function ProfilePage() {
         : null,
     );
 
+  const [alias, setAlias] = useState<string>("");
+  const [isLoadingAlias, setIsLoadingAlias] = useState<boolean>(true);
+
   const [savedLimits, setSavedLimits] = useState<OperationLimits>(() =>
     getStoredLimits(),
   );
@@ -298,6 +302,30 @@ export function ProfilePage() {
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    walletService
+      .getAlias()
+      .then((response) => {
+        if (!isActive) return;
+        setAlias(response.alias?.trim() || "");
+      })
+      .catch(() => {
+        if (!isActive) return;
+        setAlias("");
+      })
+      .finally(() => {
+        if (isActive) {
+          setIsLoadingAlias(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
 
   const isFaqSectionOpen = openSections.faq || hash === "#faq";
 
@@ -471,7 +499,7 @@ export function ProfilePage() {
                 Datos personales
               </h2>
               <p className="text-xs text-auria-muted">
-                Nombre y correo asociado a tu billetera.
+                Nombre, correo y alias asociado a tu billetera.
               </p>
             </div>
             <ChevronIcon expanded={openSections.personal} />
@@ -491,6 +519,12 @@ export function ProfilePage() {
                 </span>
                 <span className="truncate text-right text-sm font-semibold text-auria-ink">
                   {email}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-xs text-auria-muted">Alias</span>
+                <span className="text-right text-sm font-semibold text-auria-ink">
+                  {isLoadingAlias ? "Cargando…" : alias || "—"}
                 </span>
               </div>
             </div>
@@ -518,17 +552,12 @@ export function ProfilePage() {
 
           {openSections.security && (
             <div className="divide-y divide-auria-border/70 border-t border-auria-border/70 pb-3">
-              <div className="flex items-center justify-between gap-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-auria-ink">
-                    Sesión activa
-                  </p>
-                  <p className="text-xs text-auria-muted">
-                    Autenticación verificada en AuriaWallet.
-                  </p>
-                </div>
-                <span className="rounded-full bg-auria-lime-soft px-2.5 py-1 text-xs font-bold text-auria-forest">
-                  Activa
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <span className="text-xs text-auria-muted">
+                  Estado de sesión
+                </span>
+                <span className="text-right text-sm font-semibold text-auria-forest">
+                  Sesión activa
                 </span>
               </div>
 
@@ -969,25 +998,37 @@ export function ProfilePage() {
                 <span className="text-auria-muted">Correo electrónico</span>
                 <span className="font-semibold text-auria-ink">{email}</span>
               </div>
+              <div className="flex items-center justify-between gap-4 py-3.5 text-base">
+                <span className="text-auria-muted">Alias</span>
+                <span className="font-semibold text-auria-ink">
+                  {isLoadingAlias ? "Cargando…" : alias || "—"}
+                </span>
+              </div>
             </div>
           </Card>
         )}
 
         {desktopExpandedCard === "security" && (
-          <Card className="space-y-5 rounded-3xl border border-auria-border bg-auria-card p-7 shadow-2xs">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <h3 className="text-lg font-bold text-auria-ink">
-                  Seguridad y sesión
-                </h3>
-                <p className="text-sm text-auria-muted">
-                  Autenticación verificada en AuriaWallet.
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="rounded-full bg-auria-lime-soft px-3 py-1 text-xs font-bold text-auria-forest">
+          <Card className="space-y-4 rounded-3xl border border-auria-border bg-auria-card p-7 shadow-2xs">
+            <div>
+              <h3 className="text-lg font-bold text-auria-ink">
+                Seguridad y sesión
+              </h3>
+              <p className="text-sm text-auria-muted">
+                Autenticación verificada en AuriaWallet.
+              </p>
+            </div>
+
+            <div className="divide-y divide-auria-border/70 border-t border-auria-border/70">
+              <div className="flex items-center justify-between gap-4 py-3.5 text-base">
+                <span className="text-auria-muted">Estado de sesión</span>
+                <span className="inline-flex min-w-44 justify-center px-4 font-semibold text-auria-forest">
                   Sesión activa
                 </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3.5 text-base">
+                <span className="text-auria-muted">Contraseña</span>
                 <Button
                   type="button"
                   variant="secondary"
