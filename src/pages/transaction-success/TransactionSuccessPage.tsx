@@ -1,8 +1,6 @@
-import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Button, Card } from "@/components/ui";
 import { formatCurrencyAmount } from "@/config/currencies";
-import { useAuth } from "@/hooks/useAuth";
 import type { CurrencyCode } from "@/types/wallet";
 
 interface SuccessState {
@@ -23,19 +21,28 @@ interface SuccessState {
   note?: string;
 }
 
-interface EmailNotice {
-  type: "success" | "error";
-  message: string;
+function MailIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect width="20" height="16" x="2" y="4" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </svg>
+  );
 }
 
 export function TransactionSuccessPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
   const state = (location.state as SuccessState | null) ?? null;
-
-  const [isSendingReceipt, setIsSendingReceipt] = useState(false);
-  const [emailNotice, setEmailNotice] = useState<EmailNotice | null>(null);
 
   const operationType = state?.operationType ?? "convert";
   const isSend = operationType === "send";
@@ -124,86 +131,6 @@ export function TransactionSuccessPage() {
     note: state?.note,
   };
 
-  const handleSendReceiptByEmail = async () => {
-    const recipientEmail = user?.email?.trim() || "";
-    if (!recipientEmail) {
-      setEmailNotice({
-        type: "error",
-        message: "No encontramos un correo asociado a tu cuenta.",
-      });
-      return;
-    }
-
-    const txId =
-      state?.transactionId?.trim() || `tx-${Date.now().toString(36)}`;
-    const feeDisplay =
-      (isAdd || isSend) && feeAmount === 0 ? "Sin cargo" : formattedFeeAmount;
-    const subject = `Comprobante de operación · ${title} (${heroAmountDisplay})`;
-    const text = [
-      `¡Operación realizada! - ${title}`,
-      `ID de transacción: ${txId}`,
-      isConversion ? `Monedas: ${currency} -> ${targetCurrency}` : null,
-      recipientDisplay ? `Destinatario: ${recipientDisplay}` : null,
-      `${baseAmountLabel}: ${formattedBaseAmount}`,
-      `Comisión: ${feeDisplay}`,
-      `${finalRowLabel}: ${finalRowValue}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const html = `
-      <div style="font-family: sans-serif; color: #141414; line-height: 1.5;">
-        <h2>¡Operación realizada! — ${title}</h2>
-        <p><strong>Monto principal:</strong> ${heroAmountDisplay}</p>
-        <p><strong>ID de transacción:</strong> ${txId}</p>
-        ${isConversion ? `<p><strong>Monedas:</strong> ${currency} → ${targetCurrency}</p>` : ""}
-        ${recipientDisplay ? `<p><strong>Destinatario:</strong> ${recipientDisplay}</p>` : ""}
-        <p><strong>${baseAmountLabel}:</strong> ${formattedBaseAmount}</p>
-        <p><strong>Comisión:</strong> ${feeDisplay}</p>
-        <p><strong>${finalRowLabel}:</strong> ${finalRowValue}</p>
-      </div>
-    `.trim();
-
-    setIsSendingReceipt(true);
-    setEmailNotice(null);
-
-    try {
-      const response = await fetch("/api/transaction-receipt", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          transactionId: txId,
-          recipientEmail,
-          subject,
-          text,
-          html,
-        }),
-      });
-
-      if (!response.ok) {
-        setEmailNotice({
-          type: "error",
-          message: "No pudimos enviar el email. Intentá nuevamente.",
-        });
-        return;
-      }
-
-      setEmailNotice({
-        type: "success",
-        message: `Email enviado a ${recipientEmail}.`,
-      });
-    } catch {
-      setEmailNotice({
-        type: "error",
-        message: "No pudimos enviar el email. Intentá nuevamente.",
-      });
-    } finally {
-      setIsSendingReceipt(false);
-    }
-  };
-
   return (
     <div className="mx-auto w-full max-w-110 space-y-6 pt-4 pb-8 lg:max-w-4xl lg:pt-2 lg:pb-4">
       <div className="flex flex-col items-center space-y-3 text-center lg:hidden">
@@ -289,29 +216,15 @@ export function TransactionSuccessPage() {
             Ir a Inicio
           </button>
 
-          <button
-            type="button"
-            disabled={isSendingReceipt}
-            onClick={() => void handleSendReceiptByEmail()}
-            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-transparent text-base font-semibold text-auria-forest transition hover:bg-auria-card disabled:cursor-not-allowed disabled:opacity-60"
+          <p
+            role="status"
+            className="flex items-center justify-center gap-2 pt-1 text-center text-xs font-medium text-auria-muted"
           >
-            {isSendingReceipt
-              ? "Enviando email…"
-              : "Enviar comprobante por email"}
-          </button>
-
-          {emailNotice && (
-            <p
-              role={emailNotice.type === "error" ? "alert" : "status"}
-              className={`text-center text-sm font-medium ${
-                emailNotice.type === "error"
-                  ? "text-red-600"
-                  : "text-auria-forest"
-              }`}
-            >
-              {emailNotice.message}
-            </p>
-          )}
+            <MailIcon className="h-4 w-4 shrink-0 text-auria-forest" />
+            <span>
+              Te enviamos el comprobante de esta operación a tu email.
+            </span>
+          </p>
         </div>
       </div>
 
@@ -398,29 +311,15 @@ export function TransactionSuccessPage() {
             Ir a Inicio
           </button>
 
-          <button
-            type="button"
-            disabled={isSendingReceipt}
-            onClick={() => void handleSendReceiptByEmail()}
-            className="min-h-12 w-full cursor-pointer rounded-full border border-auria-border bg-white text-base font-semibold text-auria-forest transition hover:bg-auria-cream disabled:cursor-not-allowed disabled:opacity-60"
+          <p
+            role="status"
+            className="flex items-center justify-center gap-2 pt-1 text-center text-sm font-medium text-auria-muted"
           >
-            {isSendingReceipt
-              ? "Enviando email…"
-              : "Enviar comprobante por email"}
-          </button>
-
-          {emailNotice && (
-            <p
-              role={emailNotice.type === "error" ? "alert" : "status"}
-              className={`text-center text-sm font-medium ${
-                emailNotice.type === "error"
-                  ? "text-red-600"
-                  : "text-auria-forest"
-              }`}
-            >
-              {emailNotice.message}
-            </p>
-          )}
+            <MailIcon className="h-4 w-4 shrink-0 text-auria-forest" />
+            <span>
+              Te enviamos el comprobante de esta operación a tu email.
+            </span>
+          </p>
         </div>
       </Card>
     </div>
