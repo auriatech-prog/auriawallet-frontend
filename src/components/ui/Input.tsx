@@ -1,13 +1,9 @@
 import React, { useId, type InputHTMLAttributes, type ReactNode } from "react";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
-  /** Texto de la etiqueta */
   label?: string;
-  /** Mensaje de error (se muestra en rojo) */
   error?: string;
-  /** Texto de ayuda o descripción bajo el input */
   description?: string;
-  /** Elemento opcional ubicado a la derecha dentro del campo (ej.: botón de mostrar/ocultar contraseña) */
   rightElement?: ReactNode;
 }
 

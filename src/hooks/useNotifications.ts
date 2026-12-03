@@ -140,7 +140,9 @@ export function useNotificationsStore() {
         hasLoadedOnce = false;
         currentItems = [];
       }
-      void refresh({ showLoading: !hasLoadedOnce && currentItems.length === 0 });
+      void refresh({
+        showLoading: !hasLoadedOnce && currentItems.length === 0,
+      });
     }
   }, [isAuthenticated, user?.id, refresh]);
 
