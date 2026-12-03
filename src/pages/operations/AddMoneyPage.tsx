@@ -138,7 +138,6 @@ export function AddMoneyPage() {
   const [currency, setCurrency] = useState<CurrencyCode>("ARS");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<string>(DEPOSIT_METHODS[0].value);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [walletAlias, setWalletAlias] = useState<string>("");
   const [balances, setBalances] = useState<Record<CurrencyCode, number>>({
@@ -205,19 +204,6 @@ export function AddMoneyPage() {
   const userEmail = user?.email?.trim() || "";
   const displayAlias = walletAlias || "Cargando alias…";
   const isBankTransfer = method === "Transferencia bancaria";
-
-  const handleCopy = async (fieldKey: string, value: string) => {
-    if (!value || value === "Cargando alias…") return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(fieldKey);
-      window.setTimeout(() => {
-        setCopiedField((current) => (current === fieldKey ? null : current));
-      }, 2000);
-    } catch {
-      // Ignora silenciosamente si el navegador bloquea el portapapeles
-    }
-  };
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
@@ -360,36 +346,17 @@ export function AddMoneyPage() {
               <div className="min-w-0 space-y-2 rounded-2xl border border-auria-border bg-auria-card/85 px-4 py-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-auria-muted">Alias</span>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-mono text-xs font-semibold text-auria-ink">
-                      {displayAlias}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!walletAlias}
-                      onClick={() => void handleCopy("alias", walletAlias)}
-                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
-                    </button>
-                  </div>
+                  <span className="truncate font-mono text-xs font-semibold text-auria-ink">
+                    {displayAlias}
+                  </span>
                 </div>
 
                 {userEmail && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-auria-muted">Email</span>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-xs font-semibold text-auria-ink">
-                        {userEmail}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy("email", userEmail)}
-                        className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
-                      >
-                        {copiedField === "email" ? "¡Copiado!" : "Copiar"}
-                      </button>
-                    </div>
+                    <span className="truncate text-xs font-semibold text-auria-ink">
+                      {userEmail}
+                    </span>
                   </div>
                 )}
               </div>
@@ -404,20 +371,9 @@ export function AddMoneyPage() {
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-auria-muted">Código</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-auria-ink">
-                      {SIMULATED_DEPOSIT_CODE}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleCopy("deposit", SIMULATED_DEPOSIT_CODE)
-                      }
-                      className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
-                    >
-                      {copiedField === "deposit" ? "¡Copiado!" : "Copiar"}
-                    </button>
-                  </div>
+                  <span className="font-mono text-xs font-bold text-auria-ink">
+                    {SIMULATED_DEPOSIT_CODE}
+                  </span>
                 </div>
               </div>
             )}
@@ -599,35 +555,16 @@ export function AddMoneyPage() {
 
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-auria-muted">Alias</dt>
-                    <dd className="flex items-center gap-2.5">
-                      <span className="font-mono font-semibold text-auria-ink">
-                        {displayAlias}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!walletAlias}
-                        onClick={() => void handleCopy("alias", walletAlias)}
-                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {copiedField === "alias" ? "¡Copiado!" : "Copiar"}
-                      </button>
+                    <dd className="font-mono font-semibold text-auria-ink">
+                      {displayAlias}
                     </dd>
                   </div>
 
                   {userEmail && (
                     <div className="flex items-center justify-between gap-2">
                       <dt className="text-auria-muted">Email</dt>
-                      <dd className="flex items-center gap-2.5">
-                        <span className="font-semibold text-auria-ink">
-                          {userEmail}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy("email", userEmail)}
-                          className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
-                        >
-                          {copiedField === "email" ? "¡Copiado!" : "Copiar"}
-                        </button>
+                      <dd className="font-semibold text-auria-ink">
+                        {userEmail}
                       </dd>
                     </div>
                   )}
@@ -664,19 +601,8 @@ export function AddMoneyPage() {
 
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-auria-muted">Código de depósito</dt>
-                    <dd className="flex items-center gap-2.5">
-                      <span className="font-mono font-bold text-auria-ink">
-                        {SIMULATED_DEPOSIT_CODE}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopy("deposit", SIMULATED_DEPOSIT_CODE)
-                        }
-                        className="cursor-pointer rounded-full border border-auria-border bg-white px-3 py-1 text-xs font-bold text-auria-forest transition hover:bg-auria-cream"
-                      >
-                        {copiedField === "deposit" ? "¡Copiado!" : "Copiar"}
-                      </button>
+                    <dd className="font-mono font-bold text-auria-ink">
+                      {SIMULATED_DEPOSIT_CODE}
                     </dd>
                   </div>
 

@@ -35,7 +35,7 @@ const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   ARS: "$",
 };
 
-const CONVERSION_FEE_RATE = 0.01; // 1% de comisión sobre el monto convertido
+const CONVERSION_FEE_RATE = 0.01;
 
 function getFallbackRate(from: CurrencyCode, to: CurrencyCode): number {
   if (from === to) return 1;
@@ -396,7 +396,6 @@ export function ConversionPage() {
 
   return (
     <div className="mx-auto w-full max-w-110 space-y-5 pt-1 pb-8 lg:max-w-4xl lg:space-y-6 lg:pt-0 lg:pb-4">
-      {/* Header mobile (< lg) arriba con respiro */}
       <header className="relative flex items-center justify-center pt-1 lg:hidden">
         <Link
           to="/operations"
@@ -410,7 +409,6 @@ export function ConversionPage() {
         </h1>
       </header>
 
-      {/* Header desktop (lg:) */}
       <header className="hidden items-center justify-between gap-3 pt-1 lg:flex">
         <h1 className="font-display text-[28px] leading-tight font-bold tracking-tight text-auria-ink lg:text-[30px]">
           Convertir dinero
@@ -424,9 +422,7 @@ export function ConversionPage() {
       </header>
 
       <form onSubmit={handleSubmit} noValidate>
-        {/* Diseño mobile (< lg) directo sobre el fondo y sin scroll forzado */}
         <div className="space-y-4 pt-3 lg:hidden">
-          {/* Bloque Convertís */}
           <div className="space-y-2.5 pb-1">
             <p className="text-base font-bold text-auria-forest">Convertís</p>
 
@@ -513,7 +509,6 @@ export function ConversionPage() {
             </div>
           </div>
 
-          {/* Línea divisoria centrada atravesando por detrás el botón circular */}
           <div className="relative flex items-center justify-center py-1">
             <div
               aria-hidden="true"
@@ -529,7 +524,6 @@ export function ConversionPage() {
             </button>
           </div>
 
-          {/* Bloque Recibís */}
           <div className="space-y-2.5 border-b border-auria-border/80 pb-4">
             <p className="text-base font-bold text-auria-forest">Recibís</p>
 
@@ -583,7 +577,6 @@ export function ConversionPage() {
             )}
           </div>
 
-          {/* Cartel de cotización centrado y sin etiqueta extra */}
           <div className="mt-4 flex items-center justify-center gap-2.5 rounded-2xl bg-auria-lime-soft px-4 py-3.5 text-auria-forest">
             <span aria-hidden="true" className="text-xl leading-none font-bold">
               ⇄
@@ -609,7 +602,6 @@ export function ConversionPage() {
           </div>
         </div>
 
-        {/* Diseño desktop (lg:) amplio y en sintonía */}
         <Card className="hidden space-y-6 rounded-3xl border border-auria-border bg-auria-card p-8 shadow-2xs lg:block">
           <div className="space-y-2.5">
             <p className="text-base font-bold text-auria-ink">

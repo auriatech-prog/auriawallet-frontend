@@ -159,10 +159,10 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
   const endLabel = points[points.length - 1]?.label ?? "Hoy";
 
   return (
-    <div className="px-1 pt-1">
+    <div className="flex w-full items-center px-1 pt-1 lg:flex-1">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-36 w-full overflow-visible"
+        className="h-36 w-full overflow-visible lg:h-full lg:min-h-40"
         role="img"
         aria-label="Gráfico de cotización"
       >
@@ -173,7 +173,6 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           </linearGradient>
         </defs>
 
-        {/* Líneas guía horizontales */}
         {[0, 0.5, 1].map((t) => {
           const yGuide = padTop + t * plotHeight;
           return (
@@ -191,7 +190,6 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           );
         })}
 
-        {/* Eje vertical derecho */}
         <line
           x1={padLeft + plotWidth}
           y1={padTop}
@@ -202,14 +200,12 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           className="text-auria-forest"
         />
 
-        {/* Área sutil bajo la curva */}
         <path
           d={areaPath}
           fill="url(#auriaRateArea)"
           className="text-auria-lime"
         />
 
-        {/* Línea de cotización */}
         <path
           d={linePath}
           fill="none"
@@ -220,7 +216,6 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           className="text-auria-forest"
         />
 
-        {/* Punto actual */}
         <circle
           cx={lastPoint.x}
           cy={lastPoint.y}
@@ -235,7 +230,6 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           strokeWidth="1.5"
         />
 
-        {/* Etiquetas de eje derecho */}
         <text
           x={width - 2}
           y={padTop + 4}
@@ -261,7 +255,6 @@ function RateTrendChart({ points }: { points: RateHistoryPoint[] }) {
           {botLabelVal}
         </text>
 
-        {/* Etiquetas inferiores alineadas al rango del gráfico */}
         <text
           x={padLeft}
           y={height - 4}
@@ -393,7 +386,10 @@ export function ExchangeRatesSection({
   }, [historySeries, numericRate, fromCurrency, toCurrency]);
 
   return (
-    <section aria-labelledby="exchange-rates-heading" className="space-y-3">
+    <section
+      aria-labelledby="exchange-rates-heading"
+      className="space-y-3 lg:flex lg:h-full lg:flex-col lg:space-y-4"
+    >
       <div className="flex items-center justify-between">
         <h2
           id="exchange-rates-heading"
@@ -406,7 +402,7 @@ export function ExchangeRatesSection({
         </span>
       </div>
 
-      <div className="space-y-3 rounded-3xl bg-[#d5dfd2] p-4 shadow-xs">
+      <div className="space-y-3 rounded-3xl bg-[#d5dfd2] p-4 shadow-xs lg:flex lg:flex-1 lg:flex-col lg:justify-between lg:space-y-4 lg:p-5">
         {isLoading ? (
           <div
             className="space-y-2.5"
@@ -441,101 +437,100 @@ export function ExchangeRatesSection({
           </p>
         ) : (
           <>
-            {/* Gráfico de cotización */}
             <RateTrendChart points={chartPoints} />
 
-            {/* Cotización unitaria y fecha de actualización */}
-            <div className="flex items-baseline justify-between gap-2 px-0.5">
-              <p className="text-sm font-bold tracking-tight text-auria-forest tabular-nums">
-                1 {quote.fromCurrency} = {formatRateValue(numericRate)}{" "}
-                {quote.toCurrency}
-              </p>
-              <span className="text-[11px] text-auria-ink/80">
-                {formatFetchedDate(quote.fetchedAt)}
-              </span>
-            </div>
-
-            {/* Conversor: De / Invertir / A */}
-            <div className="relative space-y-1.5">
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3">
-                <label htmlFor="rate-amount-input" className="sr-only">
-                  Monto a convertir en {fromCurrency}
-                </label>
-                <input
-                  id="rate-amount-input"
-                  type="text"
-                  inputMode="decimal"
-                  value={amountInput}
-                  onChange={(event) => setAmountInput(event.target.value)}
-                  className="w-full min-w-0 bg-transparent text-lg font-bold text-auria-ink tabular-nums focus:outline-none"
-                />
-                <label htmlFor="rate-from-currency" className="sr-only">
-                  Moneda origen
-                </label>
-                <select
-                  id="rate-from-currency"
-                  value={fromCurrency}
-                  onChange={(event) =>
-                    handleFromChange(event.target.value as CurrencyCode)
-                  }
-                  className="cursor-pointer bg-transparent pr-1 text-sm font-bold text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
-                >
-                  {SUPPORTED_CURRENCIES.map((currency) => (
-                    <option key={currency} value={currency}>
-                      {currency}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center">
-                <button
-                  type="button"
-                  onClick={handleSwapCurrencies}
-                  aria-label="Invertir monedas"
-                  className="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#e6ede3] text-auria-forest shadow-2xs transition hover:bg-auria-lime/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
-                >
-                  <svg
-                    className="h-4 w-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3">
-                <p
-                  aria-live="polite"
-                  className="truncate text-lg font-bold text-auria-ink tabular-nums"
-                >
-                  {convertedValue}
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-2 px-0.5">
+                <p className="text-sm font-bold tracking-tight text-auria-forest tabular-nums">
+                  1 {quote.fromCurrency} = {formatRateValue(numericRate)}{" "}
+                  {quote.toCurrency}
                 </p>
-                <label htmlFor="rate-to-currency" className="sr-only">
-                  Moneda destino
-                </label>
-                <select
-                  id="rate-to-currency"
-                  value={toCurrency}
-                  onChange={(event) =>
-                    handleToChange(event.target.value as CurrencyCode)
-                  }
-                  className="cursor-pointer bg-transparent pr-1 text-sm font-bold text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
-                >
-                  {SUPPORTED_CURRENCIES.map((currency) => (
-                    <option key={currency} value={currency}>
-                      {currency}
-                    </option>
-                  ))}
-                </select>
+                <span className="text-[11px] text-auria-ink/80">
+                  {formatFetchedDate(quote.fetchedAt)}
+                </span>
+              </div>
+
+              <div className="relative space-y-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3">
+                  <label htmlFor="rate-amount-input" className="sr-only">
+                    Monto a convertir en {fromCurrency}
+                  </label>
+                  <input
+                    id="rate-amount-input"
+                    type="text"
+                    inputMode="decimal"
+                    value={amountInput}
+                    onChange={(event) => setAmountInput(event.target.value)}
+                    className="w-full min-w-0 bg-transparent text-lg font-bold text-auria-ink tabular-nums focus:outline-none"
+                  />
+                  <label htmlFor="rate-from-currency" className="sr-only">
+                    Moneda origen
+                  </label>
+                  <select
+                    id="rate-from-currency"
+                    value={fromCurrency}
+                    onChange={(event) =>
+                      handleFromChange(event.target.value as CurrencyCode)
+                    }
+                    className="cursor-pointer bg-transparent pr-1 text-sm font-bold text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+                  >
+                    {SUPPORTED_CURRENCIES.map((currency) => (
+                      <option key={currency} value={currency}>
+                        {currency}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 justify-center">
+                  <button
+                    type="button"
+                    onClick={handleSwapCurrencies}
+                    aria-label="Invertir monedas"
+                    className="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#e6ede3] text-auria-forest shadow-2xs transition hover:bg-auria-lime/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+                  >
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-4 py-3">
+                  <p
+                    aria-live="polite"
+                    className="truncate text-lg font-bold text-auria-ink tabular-nums"
+                  >
+                    {convertedValue}
+                  </p>
+                  <label htmlFor="rate-to-currency" className="sr-only">
+                    Moneda destino
+                  </label>
+                  <select
+                    id="rate-to-currency"
+                    value={toCurrency}
+                    onChange={(event) =>
+                      handleToChange(event.target.value as CurrencyCode)
+                    }
+                    className="cursor-pointer bg-transparent pr-1 text-sm font-bold text-auria-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest"
+                  >
+                    {SUPPORTED_CURRENCIES.map((currency) => (
+                      <option key={currency} value={currency}>
+                        {currency}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           </>

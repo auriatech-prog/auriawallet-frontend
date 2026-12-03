@@ -19,16 +19,13 @@ export function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Callback OAuth de Google (fuera de guards) */}
         <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
 
-        {/* Rutas exclusivas para usuarios no autenticados */}
         <Route element={<PublicOnlyRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Route>
 
-        {/* Rutas protegidas con Layout principal */}
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>
             <Route path="/wallet" element={<WalletHomePage />} />
@@ -53,7 +50,6 @@ export function AppRoutes() {
           </Route>
         </Route>
 
-        {/* Redirección por defecto */}
         <Route path="*" element={<Navigate to="/wallet" replace />} />
       </Routes>
     </BrowserRouter>
