@@ -44,7 +44,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: "Method Not Allowed" });
   }
 
-  // 1. Validar el secreto Bearer
   const expectedSecret = process.env.RECEIPT_FUNCTION_SECRET;
   const authHeader = req.headers.authorization;
   const token =
@@ -56,7 +55,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
-  // 2. Validar el body (los 5 campos de texto obligatorios)
   const body = parseBody(req.body);
 
   if (
@@ -75,7 +73,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "SES server configuration missing" });
   }
 
-  // 3. Enviar email vía AWS SES
   try {
     const command = new SendEmailCommand({
       Source: fromEmail,

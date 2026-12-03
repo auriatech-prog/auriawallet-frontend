@@ -1,33 +1,29 @@
-import React from 'react';
+import React from "react";
 
-type Variant =
-  | 'primary'
-  | 'secondary'
-  | 'ghost'
-  | 'danger';
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Visual variant */
   variant?: Variant;
-  /** Show loading spinner */
   isLoading?: boolean;
 }
 
-const baseClasses = 'inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none';
+const baseClasses =
+  "inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
 
 const variantClasses: Record<Variant, string> = {
-  primary: 'bg-auria-forest text-white hover:bg-auria-forest-hover',
-  secondary: 'bg-auria-cream text-auria-ink border border-auria-border hover:bg-auria-muted',
-  ghost: 'bg-transparent text-auria-ink hover:bg-auria-lime-soft',
-  danger: 'bg-red-600 text-white hover:bg-red-700',
+  primary: "bg-auria-forest text-white hover:bg-auria-forest-hover",
+  secondary:
+    "bg-auria-cream text-auria-ink border border-auria-border hover:bg-auria-muted",
+  ghost: "bg-transparent text-auria-ink hover:bg-auria-lime-soft",
+  danger: "bg-red-600 text-white hover:bg-red-700",
 };
 
 export const Button: React.FC<ButtonProps> = ({
-  variant = 'primary',
+  variant = "primary",
   isLoading = false,
   disabled,
   children,
-  className = '',
+  className = "",
   ...rest
 }) => {
   const classes = `${baseClasses} ${variantClasses[variant]} ${className}`;

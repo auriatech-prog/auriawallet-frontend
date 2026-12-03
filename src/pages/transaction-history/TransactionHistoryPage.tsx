@@ -515,7 +515,6 @@ export function TransactionHistoryPage() {
 
   const [selectedTransaction, setSelectedTransaction] =
     useState<NormalizedTransaction | null>(null);
-  const [copiedTxId, setCopiedTxId] = useState(false);
 
   const [offset, setOffset] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -594,16 +593,6 @@ export function TransactionHistoryPage() {
       isActive = false;
     };
   }, [offset, refreshTick, user?.email]);
-
-  const handleCopyTransactionId = async (id: string) => {
-    try {
-      await navigator.clipboard.writeText(id);
-      setCopiedTxId(true);
-      window.setTimeout(() => setCopiedTxId(false), 2000);
-    } catch {
-      // Ignora silenciosamente si el navegador bloquea el portapapeles
-    }
-  };
 
   const hasActiveFilters =
     selectedType !== "ALL" ||
@@ -1006,10 +995,7 @@ export function TransactionHistoryPage() {
                   <li key={tx.id}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setCopiedTxId(false);
-                        setSelectedTransaction(tx);
-                      }}
+                      onClick={() => setSelectedTransaction(tx)}
                       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-1.5 py-3.5 text-left transition hover:bg-auria-card/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest lg:gap-4 lg:px-2 lg:py-4"
                     >
                       <div className="flex min-w-0 items-center gap-3 lg:gap-4">
@@ -1234,19 +1220,8 @@ export function TransactionHistoryPage() {
 
               <div className="flex items-center justify-between gap-3 py-3">
                 <dt className="shrink-0 text-auria-muted">ID de operación</dt>
-                <dd className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-mono text-xs font-semibold text-auria-ink">
-                    {selectedTransaction.id}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleCopyTransactionId(selectedTransaction.id)
-                    }
-                    className="shrink-0 cursor-pointer rounded-full border border-auria-border bg-white px-2.5 py-0.5 text-[11px] font-bold text-auria-forest transition hover:bg-auria-cream"
-                  >
-                    {copiedTxId ? "¡Copiado!" : "Copiar"}
-                  </button>
+                <dd className="truncate font-mono text-xs font-semibold text-auria-ink">
+                  {selectedTransaction.id}
                 </dd>
               </div>
             </dl>

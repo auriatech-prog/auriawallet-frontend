@@ -1,19 +1,13 @@
-import React from 'react';
-import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG } from '../../config/currencies';
-import type { CurrencyCode } from '../../types/wallet';
+import React from "react";
+import { SUPPORTED_CURRENCIES, CURRENCY_CONFIG } from "../../config/currencies";
+import type { CurrencyCode } from "../../types/wallet";
 
 export interface SelectProps {
-  /** Valor seleccionado */
   value: string;
-  /** Cambio de valor */
   onChange: (value: string) => void;
-  /** Opciones personalizadas. Si no se proveen, se usan las monedas soportadas */
   options?: { value: string; label: string }[];
-  /** Texto opcional de placeholder */
   placeholder?: string;
-  /** Prop para desactivar */
   disabled?: boolean;
-  /** Clase adicional */
   className?: string;
 }
 
@@ -21,9 +15,9 @@ export const Select: React.FC<SelectProps> = ({
   value,
   onChange,
   options,
-  placeholder = 'Select…',
+  placeholder = "Select…",
   disabled = false,
-  className = '',
+  className = "",
 }) => {
   const defaultOptions = SUPPORTED_CURRENCIES.map((code) => ({
     value: code,

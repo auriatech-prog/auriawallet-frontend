@@ -109,7 +109,6 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
       aria-label="Asistente de AuriaWallet"
       className="fixed right-4 bottom-34 left-4 z-50 flex max-h-[68dvh] flex-col overflow-hidden rounded-3xl border border-auria-border bg-auria-card shadow-xl lg:top-16 lg:right-6 lg:bottom-auto lg:left-auto lg:h-125 lg:max-h-[75dvh] lg:w-96"
     >
-      {/* Encabezado */}
       <header className="flex items-center justify-between gap-3 border-b border-auria-border bg-auria-page px-4 py-3.5">
         <div className="min-w-0">
           <h2 className="text-sm font-bold text-auria-ink lg:text-base">
@@ -130,7 +129,6 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
         </button>
       </header>
 
-      {/* Mensajes */}
       <div
         className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5"
         aria-live="polite"
@@ -179,7 +177,6 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Banner de error si aplica */}
       {errorBanner && (
         <div
           role="alert"
@@ -189,7 +186,6 @@ export function ChatWidget({ isOpen, onClose }: ChatWidgetProps) {
         </div>
       )}
 
-      {/* Formulario de envío */}
       <form
         onSubmit={(event) => void handleSubmit(event)}
         className="flex items-center gap-2 border-t border-auria-border bg-auria-page p-3"
