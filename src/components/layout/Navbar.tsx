@@ -15,10 +15,19 @@ const DESKTOP_SIDEBAR_ITEMS: {
   label: string;
   icon: SidebarIconName;
 }[] = [
+  { to: "/profile", label: "Mi Cuenta", icon: "account" },
   { to: "/wallet", label: "Inicio", icon: "home" },
   { to: "/operations", label: "Operaciones", icon: "operations" },
-  { to: "/transactions", label: "Actividad", icon: "activity" },
-  { to: "/profile", label: "Mi Cuenta", icon: "account" },
+  { to: "/transactions", label: "Movimientos", icon: "activity" },
+];
+
+const OPERATIONS_SUBITEMS: {
+  to: string;
+  label: string;
+}[] = [
+  { to: "/operations/add", label: "Añadir dinero" },
+  { to: "/operations/send", label: "Enviar dinero" },
+  { to: "/operations/convert", label: "Convertir moneda" },
 ];
 
 const MOBILE_BOTTOM_ITEMS: {
@@ -28,25 +37,30 @@ const MOBILE_BOTTOM_ITEMS: {
 }[] = [
   { to: "/wallet", label: "Inicio", icon: "home" },
   { to: "/operations", label: "Operaciones", icon: "operations" },
-  { to: "/transactions", label: "Actividad", icon: "activity" },
+  { to: "/transactions", label: "Movimientos", icon: "activity" },
   { to: "/profile", label: "Mi Cuenta", icon: "account" },
 ];
+
+function isOperationFlowRoute(currentPathname: string): boolean {
+  return (
+    currentPathname === "/transactions/confirmation" ||
+    currentPathname === "/transactions/success"
+  );
+}
 
 function isNavItemActive(
   itemTo: string,
   currentPathname: string,
   navLinkIsActive: boolean,
 ): boolean {
-  const isOperationFlowRoute =
-    currentPathname === "/transactions/confirmation" ||
-    currentPathname === "/transactions/success";
+  const inFlow = isOperationFlowRoute(currentPathname);
 
   if (itemTo === "/transactions") {
-    return !isOperationFlowRoute && navLinkIsActive;
+    return !inFlow && navLinkIsActive;
   }
 
   if (itemTo === "/operations") {
-    return currentPathname.startsWith("/operations") || isOperationFlowRoute;
+    return currentPathname.startsWith("/operations") || inFlow;
   }
 
   return navLinkIsActive;
@@ -282,27 +296,6 @@ export function DesktopTopBar({
                 </svg>
                 <span>Configurar perfil</span>
               </Link>
-
-              <Link
-                to="/profile#faq"
-                role="menuitem"
-                onClick={() => setIsProfileMenuOpen(false)}
-                className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-auria-ink no-underline transition hover:bg-auria-page"
-              >
-                <svg
-                  className="h-4 w-4 text-auria-muted"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                  <path d="M12 17h.01" />
-                </svg>
-                <span>Preguntas frecuentes</span>
-              </Link>
             </div>
           </div>
         )}
@@ -325,6 +318,18 @@ export function Navbar({
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
+  const isOperationsSectionActive =
+    pathname.startsWith("/operations") || isOperationFlowRoute(pathname);
+  const [manualOperationsToggle, setManualOperationsToggle] = useState<{
+    pathname: string;
+    isOpen: boolean;
+  } | null>(null);
+
+  const isOperationsOpen =
+    manualOperationsToggle?.pathname === pathname
+      ? manualOperationsToggle.isOpen
+      : isOperationsSectionActive;
+
   function handleLogout() {
     logout();
     navigate("/login", { replace: true });
@@ -332,7 +337,6 @@ export function Navbar({
 
   return (
     <>
-      {/* Header mobile (< lg) */}
       <header className="sticky top-0 z-20 flex items-center justify-between bg-auria-cream px-5 pt-4 pb-2 lg:hidden">
         <Link
           to="/wallet"
@@ -355,14 +359,12 @@ export function Navbar({
         />
       </header>
 
-      {/* Botón flotante de asistente en móvil (< lg) */}
       <AssistantButton
         className="fixed right-5 bottom-20 z-20 lg:hidden"
         isExpanded={isAssistantOpen}
         onClick={onToggleAssistant}
       />
 
-      {/* Barra de navegación inferior en móvil (< lg) */}
       <nav
         aria-label="Navegación móvil"
         className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-auria-border bg-auria-card px-2 py-1.5 shadow-sm lg:hidden"
@@ -399,7 +401,6 @@ export function Navbar({
         ))}
       </nav>
 
-      {/* Sidebar izquierdo desktop (lg:) */}
       <aside
         aria-label="Barra lateral de navegación"
         className="hidden shrink-0 flex-col justify-between border-r border-auria-border bg-auria-card px-4 py-5 lg:flex lg:w-68"
@@ -421,23 +422,92 @@ export function Navbar({
           </Link>
 
           <nav aria-label="Navegación principal" className="space-y-1.5">
-            {DESKTOP_SIDEBAR_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) => {
-                  const active = isNavItemActive(item.to, pathname, isActive);
-                  return `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition ${
-                    active
-                      ? "bg-auria-lime-soft font-bold text-auria-forest"
-                      : "font-medium text-auria-muted hover:bg-auria-page hover:text-auria-ink"
-                  }`;
-                }}
-              >
-                <NavIcon icon={item.icon} />
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
+            {DESKTOP_SIDEBAR_ITEMS.map((item) => {
+              if (item.to === "/operations") {
+                return (
+                  <div key={item.to} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManualOperationsToggle({
+                          pathname,
+                          isOpen: !isOperationsOpen,
+                        })
+                      }
+                      aria-expanded={isOperationsOpen}
+                      className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-auria-forest ${
+                        isOperationsSectionActive
+                          ? "bg-auria-lime-soft font-bold text-auria-forest"
+                          : "font-medium text-auria-muted hover:bg-auria-page hover:text-auria-ink"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <NavIcon icon={item.icon} />
+                        <span>{item.label}</span>
+                      </span>
+                      <svg
+                        className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                          isOperationsOpen ? "rotate-180" : ""
+                        }`}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="m6 9 6 6 6-6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+
+                    {isOperationsOpen && (
+                      <ul
+                        aria-label="Submenú de Operaciones"
+                        className="ml-6 space-y-1 border-l border-auria-border pl-3"
+                      >
+                        {OPERATIONS_SUBITEMS.map((subitem) => (
+                          <li key={subitem.to}>
+                            <NavLink
+                              to={subitem.to}
+                              className={({ isActive }) =>
+                                `block rounded-xl px-3 py-2 text-sm no-underline transition ${
+                                  isActive
+                                    ? "bg-auria-lime-soft/70 font-semibold text-auria-forest"
+                                    : "font-medium text-auria-muted hover:bg-auria-page hover:text-auria-ink"
+                                }`
+                              }
+                            >
+                              {subitem.label}
+                            </NavLink>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => {
+                    const active = isNavItemActive(item.to, pathname, isActive);
+                    return `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm transition ${
+                      active
+                        ? "bg-auria-lime-soft font-bold text-auria-forest"
+                        : "font-medium text-auria-muted hover:bg-auria-page hover:text-auria-ink"
+                    }`;
+                  }}
+                >
+                  <NavIcon icon={item.icon} />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
           </nav>
         </div>
 

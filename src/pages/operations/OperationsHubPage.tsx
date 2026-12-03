@@ -248,7 +248,6 @@ export function OperationsHubPage() {
 
   return (
     <div className="mx-auto w-full max-w-110 space-y-5 pb-2 lg:max-w-6xl lg:space-y-6">
-      {/* Encabezado */}
       <section aria-labelledby="operations-heading" className="lg:pt-1">
         <h1
           id="operations-heading"
@@ -258,7 +257,6 @@ export function OperationsHubPage() {
         </h1>
       </section>
 
-      {/* Vista mobile (< lg) sin cambios */}
       <div className="space-y-4 lg:hidden">
         <section
           aria-label="Tipos de operación disponibles"
@@ -399,7 +397,6 @@ export function OperationsHubPage() {
         </section>
       </div>
 
-      {/* Vista desktop (lg:) */}
       <div className="hidden space-y-6 lg:block">
         <section
           aria-label="Tipos de operación disponibles"
